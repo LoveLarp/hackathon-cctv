@@ -8,6 +8,11 @@ Lifecycle of one record: idle → in_zone → counting ⇄ paused → violation 
 - ended: the car moved for more than JITTER_S, left the zone for more than JITTER_S, or its
   track ended. A short wobble (moving or stepping out of the polygon for ≤ JITTER_S) keeps
   the record and its timer as they were.
+
+Events: zone_enter and stationary when a car first stops in the zone (cars driving through
+stay silent), violation_candidate at the limit, zone_exit when such a record ends.
+Snapshots: violation_start when counting starts, violation at the limit, zone_exit when a
+violation ends.
 """
 from __future__ import annotations
 
@@ -46,6 +51,7 @@ class _Rec:
     start_snapshot: int | None = None
     plate: str = NA_PLATE
     exempt: bool = False
+    announced: bool = False
 
 
 class YellowLineModule:
@@ -181,7 +187,6 @@ class YellowLineModule:
             rec = _Rec(camera_id=key[0], zone_id=zone.id, track_id=t.track_id, zone_kind=zone.kind,
                        entered_ts=ts, last_ts=ts, last_in_ts=ts, plate=plate)
             self._recs[key] = rec
-            self._emit("zone_enter", update, zone, t, rec, {"zone_kind": zone.kind})
         dt = max(0.0, ts - rec.last_ts)
         rec.last_ts = ts
         rec.last_in_ts = ts
@@ -204,6 +209,9 @@ class YellowLineModule:
                 rec.elapsed = 0.0 if congested else max(0.0, ts - t.stationary_since)
                 rec.state = "counting"
                 rec.start_snapshot = self._snap(update, t, zone, "violation_start")
+                if not rec.announced:   # passing traffic stays silent; a car that stops is announced
+                    rec.announced = True
+                    self._emit("zone_enter", update, zone, t, rec, {"zone_kind": zone.kind})
                 self._emit("stationary", update, zone, t, rec, {"zone_kind": zone.kind, "limit_s": limit},
                            [rec.start_snapshot] if rec.start_snapshot else [])
             elif not congested:
@@ -284,7 +292,7 @@ class YellowLineModule:
     def _finish(self, update: TrackUpdate, zone: Zone | None, t: Track | None, rec: _Rec, end_at: float) -> None:
         if rec.violation_id is not None:
             self._close_violation(update, zone, t, rec, end_at)
-        if zone is not None:
+        if zone is not None and rec.announced:
             self._emit("zone_exit", update, zone, t, rec, {"zone_kind": rec.zone_kind,
                                                             "dwell_s": round(end_at - rec.entered_ts, 1)})
         self._recs.pop((rec.camera_id, rec.zone_id, rec.track_id), None)

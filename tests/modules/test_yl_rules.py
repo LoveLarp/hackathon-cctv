@@ -13,7 +13,7 @@ IN = (100, 100, 200, 200)        # anchor (150, 200): inside the zone
 OUT = (1100, 100, 1200, 200)     # anchor outside
 
 
-def setup(services: FakeServices, kind="yellow_1_4", params=None, zone_id=10):
+def make_module(services: FakeServices, kind="yellow_1_4", params=None, zone_id=10):
     services.zones_by_cam[1] = [Zone(id=zone_id, camera_id=1, kind=kind, label="Abay 1",
                                      polygon=square(0, 0, 1000, 1000), params=params or {})]
     m = create_module()
@@ -38,14 +38,14 @@ def flagged(services) -> int:
 # ---------------------------------------------------------------- limits
 
 def test_1_4_not_flagged_one_second_before_grace(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 60), bbox=IN, stationary_since=0.0)     # last frame: 59 s
     assert flagged(services) == 0
     assert violations(m) == []
 
 
 def test_1_4_flagged_one_second_after_grace(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, [*range(0, 60), 61], bbox=IN, stationary_since=0.0)
     assert flagged(services) == 1
     v = violations(m)[0]
@@ -55,7 +55,7 @@ def test_1_4_flagged_one_second_after_grace(services):
 
 
 def test_1_10_at_4_59_ok_and_5_01_flagged(services):
-    m = setup(services, "yellow_1_10")
+    m = make_module(services, "yellow_1_10")
     feed(m, range(0, 300), bbox=IN, stationary_since=0.0)    # up to 4:59
     assert flagged(services) == 0
     feed(m, [301], bbox=IN, stationary_since=0.0)            # 5:01
@@ -64,28 +64,28 @@ def test_1_10_at_4_59_ok_and_5_01_flagged(services):
 
 def test_limits_follow_settings_and_zone_override(services):
     services.settings["yl"]["grace_1_4"] = 20
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 22), bbox=IN, stationary_since=0.0)
     assert flagged(services) == 1
 
     s2 = FakeServices()
-    m2 = setup(s2, "yellow_1_4", params={"grace_s": 5})
+    m2 = make_module(s2, "yellow_1_4", params={"grace_s": 5})
     feed(m2, range(0, 7), bbox=IN, stationary_since=0.0)
     assert flagged(s2) == 1
 
 
 def test_moving_car_never_counts(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 200), bbox=IN, stationary_since=None)
     assert flagged(services) == 0
     assert m.live_state(1)["items"] == []
-    assert "zone_enter" in services.types()
+    assert services.events == [] and services.snapshots == []     # passing traffic is silent
 
 
 # ---------------------------------------------------------------- 1.17 and exemptions
 
 def test_1_17_bus_exempt_car_flagged(services):
-    m = setup(services, "yellow_1_17")
+    m = make_module(services, "yellow_1_17")
     for ts in range(0, 100):
         m.on_update(make_update(1, ts, [
             make_track(track_id=1, ts=ts, bbox=IN, stationary_since=0.0, cls=VehicleClass.bus, plate="111AAA02"),
@@ -99,7 +99,7 @@ def test_1_17_bus_exempt_car_flagged(services):
 
 def test_1_17_taxi_plate_exempt(services):
     services.categories["777TXA02"] = "taxi"
-    m = setup(services, "yellow_1_17")
+    m = make_module(services, "yellow_1_17")
     feed(m, range(0, 100), bbox=IN, stationary_since=0.0, plate="777TXA02")
     assert flagged(services) == 0
 
@@ -113,13 +113,13 @@ def test_1_17_taxi_plate_exempt(services):
 ])
 def test_category_exemptions(services, cat, kind, exempt):
     services.categories["555CAT02"] = cat
-    m = setup(services, kind)
+    m = make_module(services, kind)
     feed(m, range(0, 320), bbox=IN, stationary_since=0.0, plate="555CAT02")
     assert (flagged(services) == 0) is exempt
 
 
 def test_bus_not_exempt_on_1_4(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 62), bbox=IN, stationary_since=0.0, cls=VehicleClass.bus)
     assert flagged(services) == 1
 
@@ -138,7 +138,7 @@ def _cars(ts, n_still, n_moving, start_id=1):
 
 
 def test_congestion_pauses_timers(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     for ts in range(0, 200):
         m.on_update(make_update(1, ts, _cars(ts, 3, 1)))      # 3/4 = 75 % ≥ 60 %
     assert flagged(services) == 0
@@ -157,14 +157,14 @@ def test_congestion_pauses_timers(services):
 
 
 def test_no_congestion_below_three_stationary(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     for ts in range(0, 62):
         m.on_update(make_update(1, ts, _cars(ts, 2, 0)))      # 100 % but only 2 cars
     assert flagged(services) == 2
 
 
 def test_no_congestion_below_percentage(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     for ts in range(0, 62):
         m.on_update(make_update(1, ts, _cars(ts, 3, 3)))      # 50 % < 60 %
     assert flagged(services) == 3
@@ -173,7 +173,7 @@ def test_no_congestion_below_percentage(services):
 # ---------------------------------------------------------------- jitter hysteresis
 
 def test_brief_movement_keeps_the_timer(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 40), bbox=IN, stationary_since=0.0)
     feed(m, [40, 41, 42], bbox=IN, stationary_since=None)     # 2 s wobble
     feed(m, range(43, 62), bbox=IN, stationary_since=43.0)    # engine restarts its own clock
@@ -182,7 +182,7 @@ def test_brief_movement_keeps_the_timer(services):
 
 
 def test_long_movement_resets_the_timer(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 40), bbox=IN, stationary_since=0.0)
     feed(m, range(40, 46), bbox=IN, stationary_since=None)    # 5 s moving
     feed(m, range(46, 62), bbox=IN, stationary_since=46.0)
@@ -193,7 +193,7 @@ def test_long_movement_resets_the_timer(services):
 
 
 def test_brief_exit_from_polygon_keeps_the_timer(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 30), bbox=IN, stationary_since=0.0)
     feed(m, [30, 31], bbox=OUT, stationary_since=0.0)         # anchor jitters out for 2 s
     feed(m, range(32, 62), bbox=IN, stationary_since=0.0)
@@ -202,7 +202,7 @@ def test_brief_exit_from_polygon_keeps_the_timer(services):
 
 
 def test_long_exit_ends_the_record(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 30), bbox=IN, stationary_since=0.0)
     feed(m, range(30, 35), bbox=OUT, stationary_since=0.0)
     assert services.types().count("zone_exit") == 1
@@ -212,7 +212,7 @@ def test_long_exit_ends_the_record(services):
 # ---------------------------------------------------------------- snapshots and lifecycle
 
 def test_snapshots_at_start_and_flag(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 62), bbox=IN, stationary_since=0.0)
     assert services.reasons() == ["violation_start", "violation"]
     v = violations(m)[0]
@@ -224,7 +224,7 @@ def test_snapshots_at_start_and_flag(services):
 
 
 def test_violation_end_on_drive_off(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 90), bbox=IN, stationary_since=0.0)
     feed(m, range(90, 95), bbox=IN, stationary_since=None)
     v = violations(m)[0]
@@ -232,7 +232,7 @@ def test_violation_end_on_drive_off(services):
 
 
 def test_violation_end_when_track_ends(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 80), bbox=IN, stationary_since=0.0)
     t = make_track(ts=80, bbox=IN, stationary_since=0.0)
     m.on_update(make_update(1, 81, [], ended=[t]))
@@ -242,7 +242,7 @@ def test_violation_end_when_track_ends(services):
 
 
 def test_plate_improves_during_violation(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 62), bbox=IN, stationary_since=0.0, plate="NA")
     assert violations(m)[0].plate == "NA"
     feed(m, [62], bbox=IN, stationary_since=0.0, plate="321XYZ05", plate_conf=0.8)
@@ -251,7 +251,7 @@ def test_plate_improves_during_violation(services):
 
 
 def test_live_state_shape(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     feed(m, range(0, 10), bbox=IN, stationary_since=0.0)
     st = m.live_state(1)
     assert st["camera_id"] == 1
@@ -279,7 +279,7 @@ def _confirm(m, vid):
 
 
 def test_repeat_within_365_days(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     v1 = _flag_once(m, "123ABC02", 0)
     _confirm(m, v1.id)
     v2 = _flag_once(m, "123ABC02", 100 * 86400)
@@ -287,7 +287,7 @@ def test_repeat_within_365_days(services):
 
 
 def test_not_repeat_after_a_year_or_unconfirmed(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     v1 = _flag_once(m, "123ABC02", 0)
     _confirm(m, v1.id)
     v2 = _flag_once(m, "123ABC02", 366 * 86400)
@@ -298,7 +298,7 @@ def test_not_repeat_after_a_year_or_unconfirmed(services):
 
 
 def test_na_is_never_a_repeat(services):
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     v1 = _flag_once(m, "NA", 0)
     _confirm(m, v1.id)                             # even if forced through the DB
     v2 = _flag_once(m, "NA", 1000)
@@ -307,6 +307,6 @@ def test_na_is_never_a_repeat(services):
 
 def test_mrp_from_settings(services):
     services.settings["mrp_kzt"] = 5000
-    m = setup(services, "yellow_1_4")
+    m = make_module(services, "yellow_1_4")
     v = _flag_once(m, "123ABC02", 0)
     assert v.fine_kzt == 25000

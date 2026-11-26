@@ -105,6 +105,8 @@ class ParkingModule:
             self._pre = [p for p in self._pre if now - p.ts <= GATE_MERGE_S]
 
     def live_state(self, camera_id: int | None) -> dict:
+        if self.services is None:
+            return {"items": [], "sessions": []}
         now = self.services.now()
         with self._lock, Session(self.engine) as s:
             q = select(PKSession).where(

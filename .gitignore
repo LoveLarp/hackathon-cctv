@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+console/dist/
+data/
+models/*.onnx
+models/*.xml
+models/*.bin
+models/*.pt
+*.mp4
+!tools/samples/*.mp4

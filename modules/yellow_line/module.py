@@ -5,8 +5,10 @@ Lifecycle of one record: idle → in_zone → counting ⇄ paused → violation 
 - counting: the car is stationary (Track.stationary_since); elapsed time grows.
 - paused: the zone is congested, so elapsed time is frozen.
 - violation: elapsed passed the limit; a pending violation row exists.
-- ended: the car moved for more than JITTER_S, left the zone for more than JITTER_S, or its
-  track ended. A short wobble (moving or stepping out of the polygon for ≤ JITTER_S) keeps
+- ended: the car moved for more than JITTER_S, or it left the zone / its track ended and no
+  new track took its place within yl.reid_window_s (default 30 s). A new track that becomes
+  stationary where the old box stood (IoU ≥ 0.5, or anchor within half a box height) continues
+  the old record: same start time, same violation, plate kept if the new read is NA. A short wobble (moving or stepping out of the polygon for ≤ JITTER_S) keeps
   the record and its timer as they were.
 
 Events: zone_enter and stationary when a car first stops in the zone (cars driving through
@@ -52,6 +54,8 @@ class _Rec:
     plate: str = NA_PLATE
     exempt: bool = False
     announced: bool = False
+    bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    orphaned_ts: float | None = None
 
 
 class YellowLineModule:
@@ -64,6 +68,9 @@ class YellowLineModule:
         self.settings: Settings | None = None
         self._lock = threading.RLock()
         self._recs: dict[tuple[int, int, int], _Rec] = {}
+        # counting/violation records whose track vanished; a new track at the same box within
+        # yl.reid_window_s takes them over (tracker id churn), otherwise they end
+        self._orphans: list[_Rec] = []
         self._cat_cache: dict[str, tuple[float, str | None]] = {}
         self._router: APIRouter | None = None
 
@@ -157,30 +164,70 @@ class YellowLineModule:
         except Exception:
             zones = []
         pct = float(self.setting("yl.congestion_pct", 60))
+        window = float(self.setting("yl.reid_window_s", rules.REID_WINDOW_S))
         with self._lock:
-            seen: set[tuple[int, int, int]] = set()
             live = {t.track_id: t for t in update.tracks}
+            by_zone = {z.id: z for z in zones}
+            plan = []
+            seen: set[tuple[int, int, int]] = set()
             for zone in zones:
                 members = [t for t in update.tracks if point_in_polygon(t.anchor, zone.polygon)]
                 n_still = sum(1 for t in members if t.stationary_since is not None)
                 congested = rules.is_congested(len(members), n_still, pct)
-                limit = rules.limit_for(zone, self.setting)
-                for t in members:
-                    key = (cam, zone.id, t.track_id)
-                    seen.add(key)
-                    self._step(update, zone, t, key, ts, congested, limit)
+                plan.append((zone, members, congested, rules.limit_for(zone, self.setting)))
+                seen.update((cam, zone.id, t.track_id) for t in members)
+            # records whose track is gone or out of the zone: orphan the timed ones first, so a
+            # replacement track in this very frame can already take them over
             ended_ids = {t.track_id for t in update.ended}
             for key in [k for k in self._recs if k[0] == cam and k not in seen]:
                 rec = self._recs[key]
-                zone = next((z for z in zones if z.id == rec.zone_id), None)
+                zone = by_zone.get(rec.zone_id)
                 gone = rec.track_id in ended_ids or zone is None
                 if gone or ts - rec.last_in_ts > rules.JITTER_S:
+                    if zone is not None and rec.count_start is not None and window > 0:
+                        del self._recs[key]
+                        rec.orphaned_ts = rec.last_in_ts
+                        self._orphans.append(rec)
+                        continue
                     track = live.get(rec.track_id) or next(
                         (t for t in update.ended if t.track_id == rec.track_id), None)
                     self._finish(update, zone, track, rec, rec.last_in_ts)
+            for zone, members, congested, limit in plan:
+                for t in members:
+                    self._step(update, zone, t, (cam, zone.id, t.track_id), ts, congested, limit, window)
+            for rec in [o for o in self._orphans if o.camera_id == cam]:
+                zone = by_zone.get(rec.zone_id)
+                if zone is None or ts - rec.orphaned_ts > window:
+                    self._orphans.remove(rec)
+                    self._finish(update, zone, None, rec, rec.last_in_ts)
+
+    def _adopt(self, rec: _Rec, t: Track, ts: float, window: float, congested: bool) -> bool:
+        """Continue an orphaned record of the same (camera, zone) if `t` sits where it stood."""
+        best, best_score = None, -1.0
+        for o in self._orphans:
+            if (o.camera_id, o.zone_id) != (rec.camera_id, rec.zone_id) or ts - o.orphaned_ts > window:
+                continue
+            ok, score = rules.same_spot(o.bbox, t.bbox)
+            if ok and score > best_score:
+                best, best_score = o, score
+        if best is None:
+            return False
+        self._orphans.remove(best)
+        gap = max(0.0, ts - best.last_ts)
+        new_plate = rec.plate
+        for f in ("entered_ts", "count_start", "elapsed", "violation_id", "start_snapshot", "announced",
+                  "state", "exempt"):
+            setattr(rec, f, getattr(best, f))
+        if not congested:
+            rec.elapsed += gap
+        rec.moving_since = None
+        rec.plate = new_plate if is_known(new_plate) else best.plate
+        if rec.violation_id is not None and rec.plate != best.plate:
+            self._update_violation_plate(rec, t)
+        return True
 
     def _step(self, update: TrackUpdate, zone: Zone, t: Track, key, ts: float,
-              congested: bool, limit: float) -> None:
+              congested: bool, limit: float, window: float = rules.REID_WINDOW_S) -> None:
         rec = self._recs.get(key)
         plate = t.plate.text if t.plate and t.plate.text else NA_PLATE
         if rec is None:
@@ -191,6 +238,10 @@ class YellowLineModule:
         rec.last_ts = ts
         rec.last_in_ts = ts
         rec.limit_s = limit
+        rec.bbox = tuple(t.bbox)
+        if rec.count_start is None and t.stationary_since is not None and self._orphans:
+            if self._adopt(rec, t, ts, window, congested):
+                dt = 0.0
         if plate != rec.plate and (rec.plate == NA_PLATE or is_known(plate)):
             rec.plate = plate
             if rec.violation_id is not None:
@@ -295,4 +346,6 @@ class YellowLineModule:
         if zone is not None and rec.announced:
             self._emit("zone_exit", update, zone, t, rec, {"zone_kind": rec.zone_kind,
                                                             "dwell_s": round(end_at - rec.entered_ts, 1)})
-        self._recs.pop((rec.camera_id, rec.zone_id, rec.track_id), None)
+        key = (rec.camera_id, rec.zone_id, rec.track_id)
+        if self._recs.get(key) is rec:
+            del self._recs[key]

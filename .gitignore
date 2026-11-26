@@ -10,3 +10,4 @@ models/*.bin
 models/*.pt
 *.mp4
 !tools/samples/*.mp4
+.claude/worktrees/

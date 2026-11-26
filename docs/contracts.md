@@ -87,3 +87,10 @@ SessionDTO: `{"id","plate","plate_conf","cls","body","colour","space_zone_id","s
 
 ## i18n
 Locale keys live in `console/src/i18n/{kk,ru,en}.json`. Enum values (cls, body, colour, zone kind, state) are translated in the console under `enum.<type>.<value>`; PDFs/CSVs translate server-side using `api/i18n/{kk,ru,en}.json` with the same enum keys, chosen by the `?lang=` param.
+
+## Additions agreed with the console (binding)
+- **`?token=` query auth** must also be accepted on every media and download route (`/snapshot`, `/stream`, `/api/snapshots/*`, `*.pdf`, `*.csv`, `/api/testing/jobs/*/annotated.mp4`), because `<img>` and `<a>` tags cannot send headers.
+- The console draws overlays itself and requests `stream?overlay=0`. Still support `overlay=1` for direct viewing.
+- In `PUT /api/cameras/{id}/zones`, zones with `id: 0` are new: assign them ids.
+- Alert history record: `{id, ts, event_type, channel_id, status:"sent|failed|pending", message, error}`.
+- API key record: `{id, name, scope, created_ts, last_used_ts, key?}`. `key` is returned only in the response to create.

@@ -14,6 +14,27 @@ EXEMPT_ON_1_17 = frozenset({"taxi", "route"}) | EXEMPT_EVERYWHERE
 JITTER_S = 3.0          # moving or leaving the zone for at most this long does not reset a timer
 CONGESTION_MIN = 3      # at least this many stationary cars before congestion can pause timers
 REPEAT_WINDOW_S = 365 * 86400
+REID_WINDOW_S = 30.0    # a vanished track's timer waits this long for a replacement track id
+
+
+def iou(a, b) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def same_spot(old, new) -> tuple[bool, float]:
+    """Is `new` the same parked car as `old`? IoU ≥ 0.5, or bottom-centre anchors within half
+    the old box's height. Returns (match, score) where a higher score is a closer match."""
+    v = iou(old, new)
+    h = max(1.0, old[3] - old[1])
+    dx = (old[0] + old[2]) / 2 - (new[0] + new[2]) / 2
+    dy = old[3] - new[3]
+    dist = (dx * dx + dy * dy) ** 0.5
+    ok = v >= 0.5 or dist <= 0.5 * h
+    return ok, v + max(0.0, 1.0 - dist / h)
 
 
 def limit_for(zone: Zone, get_setting) -> float:

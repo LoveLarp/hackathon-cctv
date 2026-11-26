@@ -205,8 +205,10 @@ def test_long_exit_ends_the_record(services):
     m = make_module(services, "yellow_1_4")
     feed(m, range(0, 30), bbox=IN, stationary_since=0.0)
     feed(m, range(30, 35), bbox=OUT, stationary_since=0.0)
-    assert services.types().count("zone_exit") == 1
     assert m.live_state(1)["items"] == []
+    assert services.types().count("zone_exit") == 0          # waits for a possible re-id
+    feed(m, range(35, 61), bbox=OUT, stationary_since=0.0)    # 60 − 29 > 30 s window
+    assert services.types().count("zone_exit") == 1
 
 
 # ---------------------------------------------------------------- snapshots and lifecycle
@@ -236,9 +238,73 @@ def test_violation_end_when_track_ends(services):
     feed(m, range(0, 80), bbox=IN, stationary_since=0.0)
     t = make_track(ts=80, bbox=IN, stationary_since=0.0)
     m.on_update(make_update(1, 81, [], ended=[t]))
+    assert violations(m)[0].ended_ts is None                 # held for the re-id window
+    m.on_update(make_update(1, 109, []))
+    v = violations(m)[0]
+    assert v.ended_ts is None
+    m.on_update(make_update(1, 109.5, []))                  # 109.5 − 79 > 30
     v = violations(m)[0]
     assert v.ended_ts == 79 and v.duration_s == 79
     assert "zone_exit" in services.types()
+
+
+# ---------------------------------------------------------------- tracker id churn
+
+def test_reid_same_box_continues_one_violation(services):
+    services.settings["yl"]["grace_1_4"] = 20
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0)           # flagged at 21
+    m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
+    # 5 s later the tracker hands the same parked car a new id, without a plate read
+    near = (103, 98, 204, 201)
+    feed(m, range(34, 40), track_id=2, bbox=near, stationary_since=None, plate="NA")   # not still yet
+    feed(m, range(40, 80), track_id=2, bbox=near, stationary_since=40.0, plate="NA")
+    m.on_update(make_update(1, 80, [], ended=[make_track(track_id=2, ts=80, bbox=near)]))
+    feed(m, range(85, 120), track_id=3, bbox=IN, stationary_since=85.0, plate="NA")
+    m.on_update(make_update(1, 120, [], ended=[make_track(track_id=3, ts=120, bbox=IN)]))
+    m.on_update(make_update(1, 151, []))
+    vs = violations(m)
+    assert len(vs) == 1
+    v = vs[0]
+    assert v.started_ts == 0 and v.ended_ts == 119 and v.duration_s == 119
+    assert v.plate == "123ABC02"                                               # carried over
+    assert services.reasons().count("violation_start") == 1
+    assert services.types().count("violation_candidate") == 1
+    assert services.types().count("zone_enter") == 1 and services.types().count("zone_exit") == 1
+
+
+def test_reid_counting_record_keeps_its_timer(services):
+    m = make_module(services, "yellow_1_4")                   # 60 s limit
+    feed(m, range(0, 40), track_id=1, bbox=IN, stationary_since=0.0)
+    m.on_update(make_update(1, 40, [], ended=[make_track(track_id=1, ts=40, bbox=IN)]))
+    feed(m, range(45, 62), track_id=2, bbox=IN, stationary_since=45.0)
+    vs = violations(m)
+    assert len(vs) == 1 and vs[0].started_ts == 0 and vs[0].flagged_ts == 61
+
+
+def test_reid_different_box_gives_two_violations(services):
+    services.settings["yl"]["grace_1_4"] = 20
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0)
+    m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
+    other = (500, 300, 600, 400)                               # another car elsewhere in the zone
+    feed(m, range(35, 70), track_id=2, bbox=other, stationary_since=35.0, plate="456DEF02")
+    m.on_update(make_update(1, 70, []))
+    vs = violations(m)
+    assert len(vs) == 2
+    assert vs[0].started_ts == 0 and vs[0].ended_ts == 29
+    assert vs[1].started_ts == 35 and vs[1].plate == "456DEF02"
+    assert services.reasons().count("violation_start") == 2
+
+
+def test_reid_window_setting(services):
+    services.settings["yl"]["grace_1_4"] = 20
+    services.settings["yl"]["reid_window_s"] = 3
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0)
+    m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
+    feed(m, range(35, 70), track_id=2, bbox=IN, stationary_since=35.0)
+    assert len(violations(m)) == 2
 
 
 def test_plate_improves_during_violation(services):

@@ -60,7 +60,8 @@ export const useLive = defineStore('live', () => {
 
   async function loadZones(cameraId: number): Promise<void> {
     try {
-      zones.value = { ...zones.value, [cameraId]: await api.getZones(cameraId) }
+      const list = await api.getZones(cameraId)
+      zones.value = { ...zones.value, [cameraId]: list }
     } catch {
       /* the tile simply shows no zones; the editor reports the error itself */
     }

@@ -48,7 +48,7 @@ function zoneClass(z: Zone): string[] {
   const c = [`z-${z.kind}`]
   if (z.kind === 'space') {
     const s = sessionBySpace.value.get(z.id)
-    if (s) c.push(s.state === 'billable' ? 'is-due' : 'is-taken')
+    if (s) c.push(s.state === 'billable' && s.amount_kzt > 0 ? 'is-due' : 'is-taken')
   }
   if (violatingZones.value.has(z.id)) c.push('is-due')
   return c
@@ -169,7 +169,7 @@ function onImg(e: Event): void {
       v-for="tg in tags"
       :key="tg.key"
       class="tag"
-      :class="tg.timer ? `tone-${timerTone(tg.timer)}` : tg.session ? `tone-${tg.session.state === 'billable' ? 'due' : 'ok'}` : ''"
+      :class="tg.timer ? `tone-${timerTone(tg.timer)}` : tg.session ? `tone-${tg.session.state === 'billable' && tg.session.amount_kzt > 0 ? 'due' : 'ok'}` : ''"
       :style="{ left: `${tg.x}%`, top: `${tg.y}%` }"
     >
       <PlateText v-if="!(compact && tg.kind === 'session')" :plate="tg.track.plate" size="s" />

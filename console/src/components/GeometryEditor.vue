@@ -708,10 +708,16 @@ const hint = computed(() => {
   max-height: 260px;
   overflow-y: auto;
 }
+.zlist button > .small {
+  width: 100%;
+  padding-left: 34px;
+  margin-top: -2px;
+}
 .zlist button {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 0 8px;
   width: 100%;
   padding: 5px 6px;
   border: 0;

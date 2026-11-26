@@ -6,6 +6,8 @@ import type { Zone } from './types'
 
 // Real client for docs/contracts.md. Requests go to the same origin: FastAPI serves the built
 // console on :8000, and `vite dev` proxies /api and /ws there.
+// This module renders nothing: every view shows the loading, empty and error states of these
+// calls through useAsync + StateBlock, and an ApiError carries the status for that error state.
 
 type Query = Record<string, string | number | boolean | undefined | null>
 

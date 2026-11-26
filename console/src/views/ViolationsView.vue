@@ -155,7 +155,13 @@ onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 const mrp = computed(() => settings.data.value?.mrp_kzt ?? 4325)
-const limitOf = (v: Violation) => v.flagged_ts - v.started_ts
+function limitOf(v: Violation): number {
+  const own = live.zoneById(v.zone_id)?.params.grace_s
+  if (typeof own === 'number') return own
+  const yl = settings.data.value?.yl
+  if (!yl) return v.flagged_ts - v.started_ts
+  return v.zone_kind === 'yellow_1_4' ? yl.grace_1_4 : v.zone_kind === 'yellow_1_10' ? yl.limit_1_10 : yl.grace_1_17
+}
 const tabs: { key: ViolationStatus | ''; label: string }[] = [
   { key: 'pending', label: 'enum.vstatus.pending' },
   { key: 'confirmed', label: 'enum.vstatus.confirmed' },
@@ -177,7 +183,7 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
       <section class="listcol">
         <div class="tabs" role="tablist">
           <button v-for="tb in tabs" :key="tb.key" type="button" role="tab" :aria-selected="status === tb.key" @click="status = tb.key">
-            {{ t(tb.label) }}<span v-if="tb.key === 'pending'" class="num muted"> {{ live.pending.length }}</span>
+            {{ t(tb.label) }}<span v-if="tb.key === 'pending'" class="num muted cnt">{{ live.pending.length }}</span>
           </button>
         </div>
         <div class="filters">
@@ -332,6 +338,13 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
   flex-direction: column;
   gap: 8px;
   max-height: calc(100vh - 72px);
+}
+.listcol .tabs button {
+  padding: 8px 8px;
+  font-size: var(--fs-s);
+}
+.cnt {
+  margin-left: 5px;
 }
 .filters {
   display: grid;

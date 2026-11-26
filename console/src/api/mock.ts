@@ -262,9 +262,10 @@ function seedWorld(): void {
 
   // Three days of decided violations, then today's queue.
   const reasons = ['passengers', 'loading', 'forced_stop', 'false_detection']
+  const queuePlates = new Set(['630BEX20', '114MMX20', '777KZA01', '045HMA20'])
   for (let i = 0; i < 16; i++) {
     const z = pick(yz)
-    const car = pick(carPool.filter((c) => c.cls === 'car'))
+    const car = pick(carPool.filter((c) => c.cls === 'car' && !queuePlates.has(c.plate)))
     const flagged = t - 3 * 86400 + i * (3 * 86400 / 18) + rnd() * 1800
     const started = flagged - limitFor(z) - rnd() * 20
     const rejected = rnd() < 0.25

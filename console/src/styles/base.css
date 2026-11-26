@@ -164,7 +164,7 @@ kbd,
   background: var(--surface);
 }
 .btn-primary kbd {
-  border-color: rgb(29 27 23 / 0.3);
+  border-color: var(--accent-line);
   background: transparent;
   color: var(--accent-ink);
 }

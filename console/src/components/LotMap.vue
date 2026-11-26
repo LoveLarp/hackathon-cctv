@@ -24,11 +24,12 @@ const bySpace = computed(() => new Map(props.sessions.filter((s) => !s.exit_ts &
 function state(z: Zone): string {
   const s = bySpace.value.get(z.id)
   if (!s) return 'free'
-  return s.state === 'billable' ? 'due' : 'taken'
+  return s.state === 'billable' && s.amount_kzt > 0 ? 'due' : 'taken'
 }
+/** Bay width, capped so a strip of a few wide bays does not get poster-sized text. */
 function size(z: Zone): number {
   const xs = z.polygon.map((p) => p[0])
-  return Math.max(...xs) - Math.min(...xs)
+  return Math.min(Math.max(...xs) - Math.min(...xs), box.value.w / 8)
 }
 </script>
 

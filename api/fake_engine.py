@@ -351,8 +351,10 @@ class FakeEngine(BaseAdapter):
         total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         duration = total / vfps if total else 0.0
         step = max(1, int(round(vfps / job.max_fps)))
-        out_fps = vfps / step
+        out_fps = vfps  # like the real runner: every source frame is written, overlays held between processed frames
         writer = None
+        last_tracks: list = []
+        last_extra = None
         rng = random.Random(42)
         targets = [z for z in job.zones if z.kind not in ("gate", "boundary") and len(z.polygon) >= 3]
         plan = []
@@ -367,6 +369,8 @@ class FakeEngine(BaseAdapter):
                 break
             if idx % step:
                 idx += 1
+                if writer is not None:
+                    writer.write(self.draw_overlay(img, job.zones, last_tracks, job.t0 + (idx / vfps) * job.speedup, last_extra))
                 continue
             video_t = idx / vfps
             idx += 1
@@ -390,6 +394,7 @@ class FakeEngine(BaseAdapter):
             upd = TrackUpdate(Frame(0, ts, img, processed), tracks, [])
             job.on_update(upd)
             extra = job.overlay_extra(upd) if job.overlay_extra else None
+            last_tracks, last_extra = tracks, extra
             frame = self.draw_overlay(img, job.zones, tracks, ts, extra)
             if writer is None:
                 writer = Mp4Writer(job.out_dir / "annotated.mp4", out_fps, frame.shape[1], frame.shape[0])

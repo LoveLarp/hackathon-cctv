@@ -1,0 +1,172 @@
+{
+ "enum": {
+  "cls": {
+   "car": "Көлік",
+   "truck": "Жүк көлігі",
+   "bus": "Автобус",
+   "motorcycle": "Мотоцикл"
+  },
+  "body": {
+   "sedan": "седан",
+   "hatchback": "хэтчбек",
+   "suv": "жол талғамайтын",
+   "crossover": "кроссовер",
+   "minivan": "минивэн",
+   "pickup": "пикап",
+   "van": "фургон",
+   "unknown": "белгісіз"
+  },
+  "colour": {
+   "white": "ақ",
+   "black": "қара",
+   "grey": "сұр",
+   "silver": "күміс түсті",
+   "red": "қызыл",
+   "blue": "көк",
+   "green": "жасыл",
+   "yellow": "сары",
+   "brown": "қоңыр",
+   "beige": "құба",
+   "orange": "қызғылт сары",
+   "unknown": "түсі белгісіз"
+  },
+  "zone": {
+   "yellow_1_4": "Тоқтауға тыйым (1.4)",
+   "yellow_1_10": "Тұраққа тыйым (1.10)",
+   "yellow_1_17": "Аялдама / такси (1.17)",
+   "space": "Тұрақ орны",
+   "gate": "Кіру сызығы",
+   "boundary": "Талдау аймағы"
+  },
+  "vstatus": {
+   "pending": "Тексеруде",
+   "confirmed": "Расталды",
+   "rejected": "Қабылданбады"
+  },
+  "session": {
+   "grace": "Тегін уақыт",
+   "billable": "Ақылы",
+   "closed": "Жабылды"
+  },
+  "timer": {
+   "counting": "санауда",
+   "paused": "кідірісте",
+   "violation": "бұзушылық"
+  },
+  "category": {
+   "taxi": "Такси",
+   "route": "Маршруттық көлік",
+   "municipal": "Коммуналдық",
+   "emergency": "Жедел қызмет",
+   "subscriber": "Абонент",
+   "resident": "Тұрғын",
+   "disabled": "Мүгедектігі бар адам",
+   "staff": "Қызметкер",
+   "blacklist": "Қара тізім"
+  },
+  "tag": {
+   "regular": "Қарапайым",
+   "disabled": "Мүгедектерге арналған",
+   "reserved": "Брондалған",
+   "ev": "Электромобиль"
+  },
+  "tag_short": {
+   "regular": "",
+   "disabled": "мүг.",
+   "reserved": "бронь",
+   "ev": "EV"
+  },
+  "direction": {
+   "in": "Кіру",
+   "out": "Шығу",
+   "both": "Екі бағыт"
+  },
+  "reason": {
+   "zone_enter": "Аймаққа кірді",
+   "zone_exit": "Аймақтан шықты",
+   "violation_start": "Тоқтады",
+   "violation": "Бұзушылық",
+   "space_occupied": "Орынға тұрды",
+   "space_freed": "Орын босады",
+   "gate_in": "Кірді",
+   "gate_out": "Шықты",
+   "manual": "Қолмен"
+  },
+  "event": {
+   "zone_enter": "Аймаққа кірді",
+   "zone_exit": "Аймақтан шықты",
+   "stationary": "Тоқтады",
+   "violation_candidate": "Бұзушылық",
+   "space_occupied": "Орын толды",
+   "space_freed": "Орын босады",
+   "gate_cross": "Сызықты қиып өтті",
+   "session_open": "Сессия ашылды",
+   "session_close": "Сессия жабылды",
+   "camera_online": "Камера қосылды",
+   "camera_offline": "Камера ажырады",
+   "plate_blacklisted": "Қара тізімдегі нөмір"
+  },
+  "alert": {
+   "violation_candidate": "Жаңа бұзушылық",
+   "lot_almost_full": "Тұрақ толуға жақын",
+   "plate_blacklisted": "Қара тізімдегі нөмір көрінді",
+   "camera_offline": "Камера ажырады"
+  },
+  "channel": {
+   "telegram": "Telegram",
+   "webhook": "Webhook",
+   "mqtt": "MQTT"
+  },
+  "delivery": {
+   "sent": "жіберілді",
+   "failed": "сәтсіз",
+   "retrying": "қайталануда"
+  },
+  "role": {
+   "admin": "Әкімші",
+   "operator": "Оператор",
+   "viewer": "Бақылаушы"
+  },
+  "source": {
+   "rtsp": "RTSP",
+   "mjpeg": "HTTP MJPEG",
+   "snapshot": "Кадр URL-і",
+   "usb": "USB камера",
+   "file": "Бейне файл"
+  }
+ },
+ "alert": {
+  "camera": "Камера",
+  "time": "Уақыты",
+  "plate": "Нөмір",
+  "plate_na": "танылмады",
+  "vehicle": "Көлік",
+  "zone": "Аймақ",
+  "duration": "Ұзақтығы",
+  "fine": "Айыппұл (анықтама)",
+  "amount": "Сомасы",
+  "occupancy": "Бос емес",
+  "test": "Бейнебақылау жүйесінен сынақ хабарлама"
+ },
+ "export": {
+  "plate": "Нөмір",
+  "owner": "Иесі",
+  "category": "Санаты",
+  "valid_from": "Басталу күні",
+  "valid_to": "Аяқталу күні",
+  "note": "Ескертпе",
+  "video_t": "Бейне уақыты, с",
+  "ts": "Уақыты",
+  "type": "Оқиға",
+  "module": "Модуль",
+  "camera": "Камера",
+  "zone": "Аймақ",
+  "track": "Трек",
+  "vehicle": "Көлік"
+ },
+ "module": {
+  "core": "Негізгі",
+  "yellow_line": "Сары сызық",
+  "parking": "Тұрақ"
+ }
+}

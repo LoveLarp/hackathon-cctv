@@ -100,6 +100,16 @@ Env: `MODELS_DIR`, `DATA_DIR`, `SNAPSHOT_DIR`, `DETECTOR_BACKEND=openvino|onnxru
 
 ## Performance on the dev box (Celeron N4120, 4 cores, no AVX2, 3 GB RAM)
 
-See the benchmark section of the worker report; YOLO11n INT8 OpenVINO: ~150 ms at 416, ~335 ms at 640
-per frame. That box does ~6-7 detector frames/s in total, shared by all cameras; plates (~0.3-0.6 s
+YOLO11n INT8 OpenVINO: ~150 ms at 416, ~335 ms at 640 per frame (FP16: 240 / 580 ms).
+`tools/benchmark.py --infer-size 416 --workers 1` (detector + tracker, no plates/CLIP, motion gate off):
+
+| cameras | fps per camera | total fps | CPU (of 4 cores) | RSS |
+|---|---|---|---|---|
+| 1 | 6.6 | 6.6 | 71 % | 295 MB |
+| 2 | 3.3 | 6.6 | 73 % | 315 MB |
+| 4 | 1.6 | 6.5 | 74 % | 344 MB |
+| 8 | 0.8 | 6.2 | 77 % | 373 MB |
+
+Two workers on this box are slower (2 streams halve the threads per request). With plates + CLIP on,
+2 live RTSP cameras ran at ~0.7-1 fps each, the motion gate keeping the static one near 1 fps. That box does ~6-7 detector frames/s in total, shared by all cameras; plates (~0.3-0.6 s
 per read) and CLIP (~0.5 s per track, once) come on top. A modern 4-core laptop CPU is ~5-8x faster.

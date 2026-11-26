@@ -7,7 +7,7 @@ const target = process.env.API_TARGET || 'http://localhost:8000'
 
 export default defineConfig({
   plugins: [vue()],
-  base: './',
+  base: '/',
   build: { target: 'es2022', chunkSizeWarningLimit: 900 },
   server: {
     port: 5173,

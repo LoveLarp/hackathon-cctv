@@ -69,13 +69,22 @@ class PlatformServices:
     def emit(self, event: Event) -> None:
         self._rt.handle_event(event)
 
-    def snapshot(self, update: TrackUpdate, track: Track | None, zone: Zone | None, reason: str) -> int:
+    def snapshot(self, update: TrackUpdate | None, track: Track | None, zone: Zone | None, reason: str) -> int:
         return self._rt.save_snapshot(update, track, zone, reason, self.module)
+
+    def snapshot_image(self, snapshot_id: int, kind: str = "frame") -> bytes | None:
+        return self._rt.snapshot_image(snapshot_id, kind)
+
+    def camera_ids(self, module: str | None = None) -> list[int]:
+        name = module or self.module
+        return sorted(cid for cid, c in self._rt.cameras.items() if name in c.modules)
 
     def plate_category(self, plate: str) -> str | None:
         return self._rt.ctx.plate_index.category(plate)
 
     def setting(self, key: str, default=None):
+        if key == "_db_engine":                       # modules create their own tables on it
+            return self._rt.ctx.db
         s = self._rt.ctx.settings
         v = s.get(key, None)
         if v is None:

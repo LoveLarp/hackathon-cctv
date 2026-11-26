@@ -56,6 +56,7 @@ class _JobState:
         self.db = db
         self.events: list[dict] = []
         self.snap_seq = 0
+        self.last_update: TrackUpdate | None = None
         self.lock = threading.Lock()
 
 
@@ -75,20 +76,32 @@ class JobServices:
             d["id"] = len(self._st.events) + 1
             self._st.events.append(d)
 
-    def snapshot(self, update: TrackUpdate, track: Track | None, zone: Zone | None, reason: str) -> int:
+    def snapshot(self, update: TrackUpdate | None, track: Track | None, zone: Zone | None, reason: str) -> int:
         with self._st.lock:
             self._st.snap_seq += 1
             sid = self._st.snap_seq
+            update = update or self._st.last_update
+        if update is None:
+            return sid
         try:
             self._adapter.save_snapshot(update, track, zone, self._st.zones, self._st.out_dir / "snapshots", str(sid))
         except Exception:  # noqa: BLE001
             log.exception("job snapshot failed")
         return sid
 
+    def snapshot_image(self, snapshot_id: int, kind: str = "frame") -> bytes | None:
+        p = self._st.out_dir / "snapshots" / f"{snapshot_id}_{kind}.jpg"
+        return p.read_bytes() if p.exists() else None
+
+    def camera_ids(self, module: str | None = None) -> list[int]:
+        return [0]
+
     def plate_category(self, plate: str) -> str | None:
         return self._ctx.plate_index.category(plate)
 
     def setting(self, key: str, default=None):
+        if key == "_db_engine":
+            return self._st.db
         v = self._ctx.settings.get(key, None)
         if v is None:
             v = self._ctx.settings.get(f"{self.module}.{key}", None)
@@ -212,6 +225,7 @@ class JobManager:
 
         def on_update(upd: TrackUpdate) -> None:
             st.clock = upd.frame.ts
+            st.last_update = upd
             for m in mods.values():
                 m.on_update(upd)
             # advance module timers on the scaled clock: at least once per scaled second

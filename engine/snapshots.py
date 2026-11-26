@@ -137,3 +137,44 @@ def prune(older_than_days: float, base_dir: str | Path | None = None, now: float
         if ydir.exists() and not any(ydir.iterdir()):
             ydir.rmdir()
     return removed
+
+
+def save(update, track: Track | None, zone: Zone | None, zones: list[Zone], out_dir: str | Path,
+         stem: str) -> dict[str, str]:
+    """Platform entry point: write {stem}_frame.jpg (+ _car.jpg, _plate.jpg) into out_dir.
+
+    Returns {"frame": path, "car": path?, "plate": path?} (absolute paths, missing kinds omitted).
+    The frame has the zones (the event's zone highlighted) and the track drawn on it.
+    """
+    from engine.drawing import draw_overlay as _platform_draw
+
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    img = update.frame.image
+    zs = list(zones or [])
+    if zone is not None and all(z.id != zone.id for z in zs):
+        zs.append(zone)
+    states = {zone.id: "violation"} if zone is not None and zone.kind != "space" else None
+    full = _platform_draw(img, zs, [track] if track else [], update.frame.ts, zone_states=states)
+    if full.shape[1] > 1920:
+        s = 1920 / full.shape[1]
+        full = cv2.resize(full, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)
+    res: dict[str, str] = {}
+    fp = out / f"{stem}_frame.jpg"
+    _write(fp, full, 85)
+    res["frame"] = str(fp.resolve())
+    if track is not None:
+        car = _crop(img, track.bbox)
+        if car is not None:
+            cp = out / f"{stem}_car.jpg"
+            _write(cp, car, 88)
+            res["car"] = str(cp.resolve())
+        pc = track.plate.crop if track.plate is not None else None
+        if pc is not None and getattr(pc, "size", 0):
+            if pc.shape[0] < 48:
+                s = 48 / pc.shape[0]
+                pc = cv2.resize(pc, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
+            pp = out / f"{stem}_plate.jpg"
+            _write(pp, pc, 92)
+            res["plate"] = str(pp.resolve())
+    return res

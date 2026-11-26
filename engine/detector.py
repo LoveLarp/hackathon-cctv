@@ -57,8 +57,8 @@ def decode_yolo(out: np.ndarray, scale: float, pad: tuple[int, int], conf: float
     x1 = (cx - w / 2 - pad[0]) / scale + offset[0]
     y1 = (cy - h / 2 - pad[1]) / scale + offset[1]
     bw, bh = w / scale, h / scale
-    # class-aware NMS by shifting each class into its own region
-    shift = cls.astype(np.float32) * 10000.0
+    # class-agnostic NMS: a van scored as both "car" and "truck" must stay one box (one track)
+    shift = np.zeros_like(cx)
     boxes = np.stack([x1 + shift, y1, bw, bh], 1).tolist()
     idx = cv2.dnn.NMSBoxes(boxes, sc.tolist(), conf, iou)
     res: list[Detection] = []
@@ -85,7 +85,7 @@ class Detector:
     _slock = threading.Lock()
 
     def __init__(self, backend: str = "auto", size: int = 640, conf: float = 0.3, iou: float = 0.45,
-                 streams: int = 2, threads: int | None = None):
+                 streams: int = 1, threads: int | None = None):
         self.size = size
         self.conf = conf
         self.iou = iou
@@ -148,7 +148,9 @@ class Detector:
                 model = self._ov_core.read_model(str(self._ov_path))
                 if model.inputs[0].get_partial_shape().is_dynamic or size != 640:
                     model.reshape([1, 3, size, size])
-                cfg = {"PERFORMANCE_HINT": "THROUGHPUT", "NUM_STREAMS": str(self.streams),
+                # 1 stream = lowest latency per frame; more streams let several workers infer in parallel
+                hint = "LATENCY" if self.streams == 1 else "THROUGHPUT"
+                cfg = {"PERFORMANCE_HINT": hint, "NUM_STREAMS": str(self.streams),
                        "INFERENCE_NUM_THREADS": str(self.threads)}
                 cm = self._ov_core.compile_model(model, "CPU", cfg)
                 self._ov_models[size] = cm

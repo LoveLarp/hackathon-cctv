@@ -44,7 +44,7 @@ def run(n: int, a, detector: Detector) -> dict:
         cm.add({"id": i, "source_type": "file", "url": a.video, "fps_cap": a.fps_cap, "infer_size": a.infer_size,
                 "enabled": True, "options": {"loop": True, "realtime": True, "start_s": (i * 3.7) % 20}})
     deadline = time.time() + 15
-    while time.time() < deadline and any(cm.latest_frame(i) is None for i in range(1, n + 1)):
+    while time.time() < deadline and any(cm.latest(i) is None for i in range(1, n + 1)):
         time.sleep(0.1)
     eng.start()
     proc = psutil.Process(os.getpid())
@@ -75,7 +75,7 @@ def main() -> None:
     ap.add_argument("--seconds", type=float, default=30)
     ap.add_argument("--video")
     ap.add_argument("--infer-size", type=int, default=416)
-    ap.add_argument("--workers", type=int, default=2)
+    ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--fps-cap", type=float, default=8)
     ap.add_argument("--cpu-budget", type=float, default=100)
     ap.add_argument("--plates", action="store_true")

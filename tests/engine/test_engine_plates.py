@@ -23,7 +23,8 @@ def test_normalize_valid(raw, expected):
     assert text == expected
 
 
-@pytest.mark.parametrize("raw", ["123ABC21", "123ABC00", "1ABC02", "HELLO", "1234567890", "12ABCDE02"])
+@pytest.mark.parametrize("raw", ["123ABC21", "123ABC00", "1ABC02", "HELLO", "1234567890", "12ABCDE02",
+                                 "84-82-FL"])   # Portuguese plate must not be forced into the old KZ format
 def test_normalize_invalid(raw):
     _, valid = normalize_kz(raw)
     assert not valid

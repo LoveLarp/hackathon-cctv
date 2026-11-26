@@ -119,7 +119,8 @@ class TestRunner:
                  camera_id: int = TEST_CAMERA_ID, overlay_info: Callable[[TrackUpdate], dict] | None = None,
                  on_progress: Callable[[float, float], None] | None = None, detector: Detector | None = None,
                  plates: bool = True, attributes: bool = True, roi: bool = True, write_video: bool = True,
-                 max_out_width: int = 1280, linker: Linker | None = None):
+                 max_out_width: int = 1280, linker: Linker | None = None,
+                 should_stop: Callable[[], bool] | None = None):
         self.video_path = str(video_path)
         self.out_dir = Path(out_dir)
         self.zones = list(zones or [])
@@ -133,6 +134,7 @@ class TestRunner:
         self.write_video = write_video
         self.max_out_width = max_out_width
         self._cancel = threading.Event()
+        self.should_stop = should_stop
         self.pipeline = CameraPipeline(
             camera_id, detector or Detector.shared(), linker or Linker(),
             PipelineOptions(infer_size=infer_size, roi=roi, plates=plates, attributes=attributes,
@@ -171,6 +173,9 @@ class TestRunner:
         scale = 1.0
         try:
             while not self._cancel.is_set():
+                if self.should_stop is not None and self.should_stop():
+                    self._cancel.set()
+                    break
                 ok, img = cap.read()
                 if not ok:
                     break
@@ -233,3 +238,27 @@ class TestRunner:
                          annotated_path=str(ann_path) if writer is not None else None,
                          first_frame_path=str(first_path) if idx else None,
                          cancelled=self._cancel.is_set(), error=error)
+
+
+def run(video_path, out_dir, zones=None, speedup: float = 1.0, t0: float | None = None, on_update=None,
+        on_progress=None, overlay_extra=None, should_stop=None, max_fps: float = 10.0, **kw) -> dict:
+    """Platform entry point (api/engine_adapter.py RealEngine.run_test).
+
+    overlay_extra(update) -> {(camera_id, track_id): {"text", "state"}} labels drawn on the MP4.
+    Returns {"frames", "processed", "fps", "annotated", "first_frame", "duration_s", "cancelled", "error"}.
+    """
+    from engine.drawing import _labels
+
+    def info(upd: TrackUpdate) -> dict:
+        extra = overlay_extra(upd) if overlay_extra is not None else None
+        labels, states = _labels(list(upd.tracks), upd.frame.ts, extra)
+        return {"track_labels": labels, "track_states": states}
+
+    r = TestRunner(video_path, out_dir, zones, on_update=on_update, speedup=speedup, t0=t0,
+                   process_fps=max_fps or 5.0, overlay_info=info, on_progress=on_progress,
+                   should_stop=should_stop, **kw).run()
+    if r.error:
+        log.warning("test run error: %s", r.error)
+    return {"frames": r.frames, "processed": r.processed, "fps": r.fps, "annotated": r.annotated_path,
+            "first_frame": r.first_frame_path, "duration_s": r.video_duration_s, "cancelled": r.cancelled,
+            "error": r.error}

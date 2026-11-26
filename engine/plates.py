@@ -103,8 +103,10 @@ def normalize_kz(raw: str) -> tuple[str, bool]:
     candidates: list[tuple[int, int, str]] = []
     for prio, (_, pat) in enumerate(_FORMATS):
         r = _coerce(s, pat)
-        # more than two forced characters means the read is a different string, not a misread
-        if r is not None and r[1] <= MAX_FIXES:
+        # more than two forced characters means the read is a different string, not a misread;
+        # the old formats are short and look like many foreign plates, so they must match as read
+        limit = MAX_FIXES if _FORMATS[prio][0] == "current" else 0
+        if r is not None and r[1] <= limit:
             candidates.append((r[1], prio, r[0]))
     if candidates:
         candidates.sort()
@@ -266,27 +268,39 @@ class PlateReader:
 
 
 class PlateManager:
-    """Per-camera plate bookkeeping. Call `process(frame_image, tracks, seq)` each processed frame."""
+    """Per-camera plate bookkeeping. Call `process(frame_image, tracks, seq)` each processed frame.
 
-    def __init__(self, reader: PlateReader | None = None, every_k: int = 3, min_box_h: int = 48,
-                 max_reads_per_frame: int = 2):
+    ALPR is the most expensive stage on a CPU (~0.3-0.6 s per crop on a low-end laptop), so reads
+    are rationed: at most `max_reads_per_frame` per frame, each track at most every `every_k`
+    processed frames, stationary tracks first (those are the ones modules bill or flag), then the
+    biggest boxes. A track that keeps failing is retried less and less often.
+    """
+
+    def __init__(self, reader: PlateReader | None = None, every_k: int = 3, min_box_h: int = 56,
+                 max_reads_per_frame: int = 1, max_failures: int = 6):
         self.reader = reader or PlateReader.shared()
         self.every_k = every_k
         self.min_box_h = min_box_h
         self.max_reads_per_frame = max_reads_per_frame
+        self.max_failures = max_failures
         self.voters: dict[int, PlateVoter] = {}
         self._last_seq: dict[int, int] = {}
+        self._fails: dict[int, int] = {}
+
+    def _due(self, t: Track, seq: int) -> bool:
+        fails = self._fails.get(t.track_id, 0)
+        gap = self.every_k * (1 if fails < self.max_failures else 4)
+        return seq - self._last_seq.get(t.track_id, -10**9) >= gap
 
     def process(self, image: np.ndarray, tracks: list[Track], seq: int) -> None:
         budget = self.max_reads_per_frame
-        # biggest, not-yet-locked tracks first
-        order = sorted(tracks, key=lambda t: -(t.bbox[3] - t.bbox[1]))
+        h, w = image.shape[:2]
+        order = sorted(tracks, key=lambda t: (t.stationary_since is None, -(t.bbox[3] - t.bbox[1])))
         for t in order:
             v = self.voters.setdefault(t.track_id, PlateVoter())
             if budget > 0 and t.cls in (VehicleClass.car, VehicleClass.truck, VehicleClass.bus) \
-                    and not v.locked() and seq - self._last_seq.get(t.track_id, -10**9) >= self.every_k:
+                    and not v.locked() and self._due(t, seq):
                 x1, y1, x2, y2 = (int(round(c)) for c in t.bbox)
-                h, w = image.shape[:2]
                 x1, y1, x2, y2 = max(0, x1), max(0, y1), min(w, x2), min(h, y2)
                 if y2 - y1 >= self.min_box_h and x2 - x1 >= self.min_box_h:
                     self._last_seq[t.track_id] = seq
@@ -296,6 +310,10 @@ class PlateManager:
                     except Exception as e:  # never let ALPR kill the pipeline
                         log.debug("plate read failed: %s", e)
                         r = None
+                    if r is not None and r.valid_kz:
+                        self._fails[t.track_id] = 0
+                    else:
+                        self._fails[t.track_id] = self._fails.get(t.track_id, 0) + 1
                     if r is not None:
                         # bigger boxes give sharper plates: weight by height
                         v.add(r, weight=min(2.0, (y2 - y1) / 120.0 + 0.5))
@@ -305,3 +323,4 @@ class PlateManager:
         for tid in track_ids:
             self.voters.pop(tid, None)
             self._last_seq.pop(tid, None)
+            self._fails.pop(tid, None)

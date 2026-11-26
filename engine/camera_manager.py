@@ -1,10 +1,20 @@
 """Camera registry and ingest: one thread per camera, latest frame only, reconnect with backoff.
 
-    cm = CameraManager(on_health=lambda cam_id, health: ...)
-    cm.add(camera_dict)            # contract camera object; disabled cameras get state "disabled"
-    cm.update(camera_dict)         # restarts ingest only if the source changed
+Platform API (what api/engine_adapter.py RealEngine calls):
+    cm = CameraManager(on_update=cb(TrackUpdate), on_health=cb(cam_id, health_dict))
+    cm.start() / cm.stop()         # start() loads the detector and starts the scheduler + worker pool
+    cm.upsert(spec)                # CameraSpec (attrs id, source_type, url, ... + resolved_url()) or dict
     cm.remove(cam_id)
-    cm.latest_frame(cam_id) -> Frame | None
+    cm.set_zones(cam_id, zones)    # zones drive the detection ROI and the motion-gate window
+    cm.health(cam_id) -> dict      # {"state","fps","latency_ms","last_frame_ts","error"}
+    cm.latest_frame(cam_id) -> np.ndarray | None
+    cm.stats() -> {"workers":[{id,busy_pct,infer_ms}], "cpu_pct", "mem_mb", "cameras", ...}
+    cm.last_update(cam_id) -> TrackUpdate | None
+
+Lower-level:
+    cm.add(camera_dict) / cm.update(camera_dict)   # contract camera object; update restarts ingest
+                                                   # only if the source changed
+    cm.latest(cam_id) -> Frame | None
     cm.latest_jpeg(cam_id, quality=80, max_width=None) -> bytes | None   (cached per frame)
     cm.wait_frame(cam_id, after_seq, timeout) -> Frame | None           (for MJPEG streaming)
     cm.health(cam_id) -> {"state","fps","latency_ms","last_frame_ts","error"}
@@ -12,6 +22,7 @@
 from __future__ import annotations
 
 import logging
+import os
 import threading
 import time
 from typing import Callable
@@ -147,10 +158,61 @@ class _Camera:
 
 
 class CameraManager:
-    def __init__(self, on_health: HealthCallback | None = None):
+    def __init__(self, on_update: Callable | None = None, on_health: HealthCallback | None = None,
+                 workers: int | None = None, cpu_budget_pct: float = 80.0, **engine_kw):
         self._cams: dict[int, _Camera] = {}
         self._lock = threading.RLock()
         self._health_cbs: list[HealthCallback] = [on_health] if on_health else []
+        self._on_update = on_update
+        self._zones: dict[int, list] = {}
+        self._engine = None
+        # one worker per 4 cores: on a 4-core CPU a single low-latency worker beats two half-speed ones
+        self._workers = workers or int(os.environ.get("ENGINE_WORKERS", max(1, (os.cpu_count() or 4) // 4)))
+        self._cpu_budget = cpu_budget_pct
+        self._engine_kw = engine_kw
+
+    # ---------------------------------------------------------------- platform API
+    def start(self) -> None:
+        """Start inference (detector + scheduler + worker pool). Ingest runs from add/upsert anyway."""
+        if self._engine is not None:
+            return
+        from engine.workers import Engine  # local import: workers imports this module
+
+        self._engine = Engine(self, zones_for=lambda cid: self._zones.get(int(cid), []),
+                              on_update=self._on_update, workers=self._workers,
+                              cpu_budget_pct=self._cpu_budget, **self._engine_kw)
+        self._engine.start()
+
+    @property
+    def engine(self):
+        return self._engine
+
+    def upsert(self, spec) -> None:
+        cfg = spec_to_config(spec)
+        if int(cfg["id"]) in self._cams:
+            self.update(cfg)
+        else:
+            self.add(cfg)
+        self._sync_engine()
+
+    def set_zones(self, cam_id: int, zones: list) -> None:
+        self._zones[int(cam_id)] = list(zones or [])
+        self._sync_engine()
+
+    def zones(self, cam_id: int) -> list:
+        return self._zones.get(int(cam_id), [])
+
+    def last_update(self, cam_id: int):
+        return self._engine.last_update(int(cam_id)) if self._engine else None
+
+    def stats(self) -> dict:
+        if self._engine is None:
+            return {"workers": [], "cameras": {}, "cpu_pct": 0.0, "mem_mb": None}
+        return self._engine.stats()
+
+    def _sync_engine(self) -> None:
+        if self._engine is not None:
+            self._engine.sync_cameras()
 
     # ---------------------------------------------------------------- registry
     def add(self, config: dict) -> None:
@@ -189,8 +251,10 @@ class CameraManager:
     def remove(self, cam_id: int) -> None:
         with self._lock:
             cam = self._cams.pop(int(cam_id), None)
+        self._zones.pop(int(cam_id), None)
         if cam is not None:
             cam.halt()
+        self._sync_engine()
 
     def sync(self, configs: list[dict]) -> None:
         """Make the running set match `configs` exactly."""
@@ -202,6 +266,9 @@ class CameraManager:
             self.update(c) if int(c["id"]) in self._cams else self.add(c)
 
     def stop(self) -> None:
+        if self._engine is not None:
+            self._engine.stop()
+            self._engine = None
         with self._lock:
             cams = list(self._cams.values())
             self._cams.clear()
@@ -219,12 +286,18 @@ class CameraManager:
         cam = self._cams.get(int(cam_id))
         return dict(cam.config) if cam else None
 
-    def latest_frame(self, cam_id: int) -> Frame | None:
+    def latest(self, cam_id: int) -> Frame | None:
+        """Latest Frame (image + ts + seq)."""
         cam = self._cams.get(int(cam_id))
         if cam is None:
             return None
         with cam.lock:
             return cam.frame
+
+    def latest_frame(self, cam_id: int):
+        """Latest raw BGR image (np.ndarray) or None."""
+        f = self.latest(cam_id)
+        return None if f is None else f.image
 
     def wait_frame(self, cam_id: int, after_seq: int = -1, timeout: float = 2.0) -> Frame | None:
         cam = self._cams.get(int(cam_id))
@@ -292,3 +365,17 @@ class CameraManager:
                 cb(cam_id, h)
             except Exception:
                 log.exception("health callback failed")
+
+
+def spec_to_config(spec) -> dict:
+    """CameraSpec (platform dataclass) or contract dict → the config dict sources understand."""
+    if isinstance(spec, dict):
+        return dict(spec)
+    g = lambda k, d=None: getattr(spec, k, d)  # noqa: E731
+    url = spec.resolved_url() if hasattr(spec, "resolved_url") else g("url", "")
+    cfg = {"id": int(g("id")), "name": g("name", ""), "source_type": g("source_type", "rtsp"), "url": url,
+           "username": g("username", "") or "", "password": g("password", "") or "",
+           "channel": g("channel", 1), "enabled": bool(g("enabled", True)), "fps_cap": g("fps_cap", 8),
+           "infer_size": g("infer_size", 640), "modules": list(g("modules", []) or []),
+           "preset": g("preset"), "options": dict(g("options", {}) or {})}
+    return cfg

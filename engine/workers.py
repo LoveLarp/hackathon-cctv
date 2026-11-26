@@ -110,7 +110,7 @@ class Engine:
         self.roi = roi
         self.plates = plates
         self.attributes = attributes
-        self.scheduler = Scheduler(cameras.latest_frame, idle_fps=idle_fps, cpu_budget_pct=cpu_budget_pct,
+        self.scheduler = Scheduler(cameras.latest, idle_fps=idle_fps, cpu_budget_pct=cpu_budget_pct,
                                    motion_gate=motion_gate)
         self.pool = WorkerPool(self.scheduler, self._process, workers)
         self._pipes: dict[int, CameraPipeline] = {}

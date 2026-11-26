@@ -245,7 +245,7 @@
     "event": { "zone_enter": "Entered zone", "zone_exit": "Left zone", "stationary": "Stopped", "violation_candidate": "Violation", "space_occupied": "Space taken", "space_freed": "Space freed", "gate_cross": "Crossed gate", "session_open": "Session opened", "session_close": "Session closed", "camera_online": "Camera online", "camera_offline": "Camera offline", "plate_blacklisted": "Blacklisted plate" },
     "alert": { "violation_candidate": "New violation", "lot_almost_full": "Lot almost full", "plate_blacklisted": "Blacklisted plate seen", "camera_offline": "Camera offline" },
     "channel": { "telegram": "Telegram", "webhook": "Webhook", "mqtt": "MQTT" },
-    "delivery": { "sent": "sent", "failed": "failed", "retrying": "retrying" },
+    "delivery": { "sent": "sent", "failed": "failed", "retrying": "retrying", "pending": "pending" },
     "role": { "admin": "Administrator", "operator": "Operator", "viewer": "Viewer" },
     "source": { "rtsp": "RTSP", "mjpeg": "HTTP MJPEG", "snapshot": "Snapshot URL", "usb": "USB camera", "file": "Video file" }
   }

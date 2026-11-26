@@ -245,7 +245,7 @@
     "event": { "zone_enter": "Аймаққа кірді", "zone_exit": "Аймақтан шықты", "stationary": "Тоқтады", "violation_candidate": "Бұзушылық", "space_occupied": "Орын толды", "space_freed": "Орын босады", "gate_cross": "Сызықты қиып өтті", "session_open": "Сессия ашылды", "session_close": "Сессия жабылды", "camera_online": "Камера қосылды", "camera_offline": "Камера ажырады", "plate_blacklisted": "Қара тізімдегі нөмір" },
     "alert": { "violation_candidate": "Жаңа бұзушылық", "lot_almost_full": "Тұрақ толуға жақын", "plate_blacklisted": "Қара тізімдегі нөмір көрінді", "camera_offline": "Камера ажырады" },
     "channel": { "telegram": "Telegram", "webhook": "Webhook", "mqtt": "MQTT" },
-    "delivery": { "sent": "жіберілді", "failed": "сәтсіз", "retrying": "қайталануда" },
+    "delivery": { "sent": "жіберілді", "failed": "сәтсіз", "retrying": "қайталануда", "pending": "кезекте" },
     "role": { "admin": "Әкімші", "operator": "Оператор", "viewer": "Бақылаушы" },
     "source": { "rtsp": "RTSP", "mjpeg": "HTTP MJPEG", "snapshot": "Кадр URL-і", "usb": "USB камера", "file": "Бейне файл" }
   }

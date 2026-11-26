@@ -345,7 +345,7 @@ export interface AlertRecord {
   ts: number
   event_type: AlertEventType
   channel_id: number
-  status: 'sent' | 'failed' | 'retrying'
+  status: 'sent' | 'failed' | 'pending' | 'retrying'
   message: string
   error: string | null
 }

@@ -73,7 +73,7 @@ class JobRun:
     on_progress: Callable[[float, float], None]          # (progress 0..1, processing fps)
     overlay_extra: Callable[[TrackUpdate], dict] | None = None
     should_stop: Callable[[], bool] = lambda: False
-    max_fps: float = 10.0
+    max_fps: float = 4.0
 
 
 def offline_health(state: str = "connecting", error: str | None = None) -> dict:

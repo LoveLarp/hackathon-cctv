@@ -8,3 +8,5 @@ data/
 !tools/samples/*.mp4
 .claude/worktrees/
 models/
+auto.crt
+auto.key

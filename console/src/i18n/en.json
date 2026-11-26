@@ -1,0 +1,252 @@
+{
+  "module": { "yellow_line": "Yellow Line", "parking": "Parking", "both": "Both" },
+  "nav": {
+    "g_live": "Live", "g_records": "Records", "g_system": "System",
+    "wall": "Video wall", "cameras": "Cameras", "violations": "Review queue", "lot": "Lot map", "sessions": "Sessions",
+    "tariff": "Tariff", "revenue": "Revenue", "history": "Photo history", "plates": "Plate database", "testing": "Testing mode",
+    "alerts": "Alerts", "users": "Users", "settings": "Settings", "system": "System health"
+  },
+  "shell": {
+    "menu": "Menu", "modules": "Modules shown", "nav": "Sections", "language": "Language", "theme": "Switch light / dark",
+    "logout": "Sign out", "live": "Live", "reconnecting": "Reconnecting…", "tz": "Asia/Almaty time",
+    "mock": "Demo data", "mock_hint": "The console is running on built-in demo data, not a server."
+  },
+  "common": {
+    "save": "Save", "saving": "Saving…", "cancel": "Cancel", "close": "Close", "delete": "Delete", "edit": "Edit",
+    "all": "All", "any": "Any", "all_cameras": "All cameras", "camera": "Camera", "plate": "Plate", "vehicle": "Vehicle",
+    "status": "Status", "day": "Day", "time": "Time", "search": "Search", "plate_search": "Plate, e.g. 123ABC02",
+    "export_csv": "Export CSV", "prev": "Previous", "next": "Next", "refresh": "Refresh"
+  },
+  "state": {
+    "loading": "Loading", "error_title": "Could not load this", "network": "The server is not answering. Check that it is running on localhost:8000.",
+    "retry": "Try again", "empty_title": "Nothing here yet"
+  },
+  "time": {
+    "h_m": "{h} h {m} min", "m_s": "{m} min {s} s", "s": "{s} s", "d_h": "{d} d {h} h",
+    "just_now": "just now", "min_ago": "{n} min ago", "h_ago": "{n} h ago", "d_ago": "{n} d ago"
+  },
+  "login": {
+    "place": "Video surveillance console", "title": "Sign in", "username": "Username", "password": "Password",
+    "submit": "Sign in", "signing_in": "Signing in…", "fill_both": "Enter the username and the password.",
+    "bad_credentials": "Wrong username or password.", "mock_hint": "Demo data: any username and any password work."
+  },
+  "setup": {
+    "kicker": "First start", "title": "Set up the console",
+    "intro": "Create the administrator account and choose which modules this site runs. Cameras are added next.",
+    "admin": "Administrator", "repeat": "Repeat password", "password_rule": "At least 8 characters.",
+    "language": "Default language", "language_hint": "New users start in {lang}. Change it with the picker above.",
+    "modules": "Modules", "yl_desc": "Cars stopping or parking on yellow markings 1.4, 1.10, 1.17: timers, photos, review queue.",
+    "pk_desc": "Paid spaces: 15 free minutes, then the tariff in tenge; sessions, receipts, revenue.",
+    "submit": "Create and continue", "creating": "Creating…",
+    "err_username": "The username needs at least 3 characters.", "err_password": "The password needs at least 8 characters.",
+    "err_repeat": "The two passwords differ.", "err_modules": "Pick at least one module."
+  },
+  "health": {
+    "online": "Online", "connecting": "Reconnecting", "offline": "No signal", "disabled": "Disabled",
+    "fps": "fps", "ms": "ms", "latency": "Latency", "last_frame": "Last frame", "now": "now",
+    "no_frames": "No frames received yet", "strip": "Camera health"
+  },
+  "wall": {
+    "grid": "Grid size", "grid_n": "{n} per screen", "group": "Group", "all_groups": "All groups",
+    "ledger": "Ledger", "no_cameras": "No cameras yet",
+    "no_cameras_text": "Add the first camera: pick a brand preset or find it on the network, test the stream, then draw its zones.",
+    "none_in_filter": "No camera in this group feeds the selected module.",
+    "sum_timers": "timers {n}", "sum_viol": "violations {n}", "sum_parked": "parked {n}"
+  },
+  "live": { "paused": "pause" },
+  "plate": {
+    "na": "NA", "na_hint": "Plate not read", "na_review": "The camera could not read the plate. Type it from the photo.",
+    "edit": "Edit plate", "placeholder": "123ABC02", "invalid": "Not a Kazakhstan plate (e.g. 123ABC02, region 01–20).",
+    "saved": "Plate saved", "conf": "read {n}%"
+  },
+  "cameras": {
+    "add": "Add camera", "add_first": "Add the first camera", "name": "Name", "location": "Address", "group": "Group",
+    "modules": "Modules", "geometry": "Zones", "no_zones": "no zones", "draw": "Draw zones", "disable": "Disable",
+    "enable": "Enable", "enabled": "Camera enabled", "delete_q": "Delete the camera and its zones?", "deleted": "Camera deleted",
+    "not_found": "This camera does not exist", "show_zones": "Show zones", "infer_size": "Inference size", "source": "Source",
+    "fps_cap": "Frame rate cap", "zones": "Zones on this camera", "no_zones_long": "No zones yet, so nothing is measured here.",
+    "recent_photos": "Latest photos", "no_module_here": "This camera feeds no module that is shown now."
+  },
+  "wizard": {
+    "title": "Add a camera", "edit_title": "Edit camera",
+    "s_source": "Source", "s_connection": "Connection", "s_test": "Test", "s_details": "Details",
+    "source_type": "Source type", "brand": "Brand preset", "other_brand": "Other brand",
+    "other_brand_hint": "Paste the full stream URL", "discover": "Find cameras on the network",
+    "discover_hint": "ONVIF discovery listens for about 3 seconds on this computer's network.",
+    "discover_run": "Search the network", "discovering": "Searching…", "discover_none": "No ONVIF camera answered. Enter the address by hand.",
+    "use_device": "Use this one", "next": "Next", "back": "Back",
+    "ip": "IP address", "port": "RTSP port", "channel": "Channel", "url": "Stream URL",
+    "manual_url": "Edit the URL by hand", "password_keep": "leave empty to keep",
+    "rtsp_tcp_hint": "RTSP runs over TCP to survive packet loss on long links.",
+    "test_hint": "The server opens the stream once and returns a frame.", "test_run": "Test connection", "testing": "Connecting…",
+    "test_ok": "Stream works", "test_fail": "No picture",
+    "tip_network": "Can this computer reach the camera? Try pinging the IP.",
+    "tip_creds": "Check the username and password set in the camera's web page.",
+    "tip_channel": "On a recorder (NVR) pick the right channel number.",
+    "test_skip": "You can save without a test.",
+    "name_ph": "e.g. Satpayev ave. / Abay st.", "location_ph": "Street and number", "group_ph": "Street or lot",
+    "fps_hint": "5–8 fps is enough for timers and plates.", "infer_hint": "Larger reads far plates better and costs more CPU.",
+    "create": "Add camera and draw zones", "created": "Camera added. Draw its zones now.", "saved": "Camera saved",
+    "err_url": "Enter the stream address.", "err_rtsp": "An RTSP address starts with rtsp://",
+    "err_http": "This source needs an http:// address.", "err_name": "Give the camera a name.", "err_modules": "Pick at least one module."
+  },
+  "geom": {
+    "title": "Zones and spaces", "tools": "Drawing tools", "select": "Select", "undo": "Undo", "redo": "Redo", "snap": "Snap",
+    "zones": "Zones", "no_zones": "Pick a tool above and click on the picture to place points.",
+    "properties": "Selected zone", "label": "Label", "kind": "Kind", "grace": "Grace before a violation, s",
+    "limit": "Time limit, s", "limit_s": "limit {n} s", "tag": "Space type", "direction": "Direction",
+    "flip": "Swap the inside", "points": "Points: {n}", "duplicate": "Duplicate",
+    "rule_yellow_1_4": "1.4 solid: no stopping. Flagged after this many seconds still, so queues at a light are ignored.",
+    "rule_yellow_1_10": "1.10 dashed: no parking. Stopping up to 5 min is legal; longer is parking.",
+    "rule_yellow_1_17": "1.17 zigzag: bus stop or taxi stand. Buses and whitelisted taxi/route plates are exempt.",
+    "zone_n": "zone {n}", "hint_select": "Click a zone to select it, drag to move, drag a corner to reshape.",
+    "hint_selected": "Drag corners, double-click an edge to add a point, Alt+click a point to remove it.",
+    "hint_polygon": "Click to place points. Enter or a click on the first point closes the shape. Esc cancels.",
+    "hint_space": "Click the 4 corners of the bay.", "hint_gate": "Click the two ends of the line cars cross.",
+    "no_snapshot": "No snapshot from this camera", "unsaved": "Unsaved changes", "all_saved": "Saved",
+    "new_snapshot": "New snapshot", "saved": "Saved {n} zones", "leave_q": "Leave without saving the zones?",
+    "copy_title": "Copy to another camera", "copy_hint": "Replaces the other camera's zones with these. Useful after moving a camera or for a twin view.",
+    "copy_target": "Choose a camera", "copy_run": "Copy zones", "copied": "Zones copied to {name}",
+    "shortcuts": "Keyboard shortcuts", "k_tools": "zone tools", "k_close": "close the shape", "k_cancel": "cancel drawing",
+    "k_delete": "delete point or zone", "k_nudge": "nudge 1 px (Shift: 10)", "k_dbl": "Double-click", "k_insert": "add a point on an edge",
+    "k_click": "click", "k_remove_pt": "remove a point"
+  },
+  "yl": {
+    "title": "Yellow Line · review queue", "live_timers": "Standing in yellow zones", "no_timers": "No car is standing in a yellow zone.",
+    "queue": "To review", "open_queue": "Open the queue", "queue_empty": "Queue is clear",
+    "queue_empty_text": "New violations appear here with their photos as soon as a timer runs out.",
+    "none_found": "No violations match", "repeat": "repeat", "repeat_year": "repeat within a year",
+    "review": "Review", "pick": "Pick a violation on the left.",
+    "rule_yellow_1_4": "No stopping", "rule_yellow_1_10": "No parking", "rule_yellow_1_17": "Bus stop / taxi stand",
+    "before": "Stopped", "after": "Flagged", "started": "Stopped at", "flagged": "Flagged at", "ended": "Left at",
+    "still_there": "still there", "limit": "Allowed", "duration": "Standing", "zone": "Zone",
+    "fine_ref": "Fine, for reference", "mrp": "MRP",
+    "legal_note": "Code of Administrative Offences of Kazakhstan, art. 597. The system records a candidate; the operator decides.",
+    "evidence": "Violation evidence", "evidence_pdf": "Evidence PDF",
+    "confirm": "Confirm", "reject": "Reject", "need_plate": "Enter the plate before confirming.",
+    "reject_why": "Why is this not a violation?", "reason_text": "Describe the reason", "reject_confirm": "Reject violation",
+    "confirmed_toast": "Confirmed: {plate}", "rejected_toast": "Rejected", "k_move": "move",
+    "reason": {
+      "passengers": "Passengers getting in or out", "loading": "Loading or unloading", "forced_stop": "Forced stop",
+      "emergency": "Emergency", "police": "Directed by police", "false_detection": "False detection", "other": "Other"
+    }
+  },
+  "pk": {
+    "tape": "Cashier tape", "tape_sub": "{open} parked · {billable} paying", "running": "Running now",
+    "tape_empty": "No car is parked in a paid space.", "grace_short": "free", "grace_left": "Free minutes left",
+    "closed_recent": "Left in the last 15 minutes", "paid_for": "for {d}", "receipt": "Receipt", "receipt_pdf": "Receipt PDF",
+    "space": "Space", "entry": "Entry", "exit": "Exit", "duration": "Duration", "amount": "Amount", "amount_so_far": "Owed so far",
+    "still_parked": "still parked", "close_manually": "Close the session", "closed_manually": "Session closed",
+    "tariff_line": "First {grace} min free, then {day} per hour by day, {night} at night.",
+    "map": "Lot map", "free": "free", "occupancy": "Occupancy", "no_lots": "No camera watches paid spaces",
+    "no_lots_text": "Give a camera the Parking module and draw its spaces.", "no_spaces": "No spaces drawn yet.",
+    "sum_free": "of {total} spaces free", "sum_owed": "owed now", "sum_today": "taken today",
+    "no_sessions": "No sessions for this filter", "no_sessions_text": "Pick another day or clear the plate search.",
+    "rows_total": "Sessions: {n}"
+  },
+  "tariff": {
+    "saved": "Tariff saved", "grace_title": "Free period", "grace_min": "Free minutes", "charge_from": "If the car stays longer, charge",
+    "from_arrival": "from arrival", "from_grace": "from the end of the free period",
+    "grace_hint": "A car that leaves within {n} min pays nothing.", "rates": "Rates", "unit": "Billing unit",
+    "started_hour": "per started hour", "per_hour": "per minute, at the hourly rate", "day_rate": "Day rate, ₸ per hour",
+    "night_rate": "Night rate, ₸ per hour", "night_from": "Night starts", "night_to": "Night ends", "daily_cap": "Daily cap, ₸",
+    "tz": "Times are in {tz}.", "discounts": "Plate database discounts",
+    "discounts_hint": "Plates in these categories pay this share of the tariff.", "free": "free", "half": "half price", "full": "full price",
+    "unpaid_fine": "Fine for unpaid parking (art. 597 part 4-1): 1 MRP = {kzt}. Shown for information.",
+    "examples": "What a stay costs", "examples_hint": "Worked out with the values on the left, before saving.", "regular": "Regular"
+  },
+  "revenue": {
+    "period": "Period", "days": "{n} days", "view": "View", "chart": "Chart", "table": "Table",
+    "sum_line": "Over {days} days:", "sessions_n": "sessions {n}", "avg": "average per day", "best": "best day",
+    "by_day": "Revenue per day, ₸", "sessions_by_day": "Sessions per day", "today_partial": "Today is still counting (lighter bar).",
+    "amount": "Revenue", "k": "k", "empty": "No revenue yet", "empty_text": "Closed sessions show up here day by day."
+  },
+  "history": {
+    "title": "Photo history", "timeline": "Timeline of the day", "scrub_hint": "Drag along the bar or use ← → to step",
+    "colour": "Colour", "body": "Body", "module": "Module", "reason": "Event", "zone": "Zone", "track": "Track",
+    "empty": "No photos", "empty_text": "No photo matches these filters on this day.", "count": "Shown {n} of {total}",
+    "more": "Load more", "only_plate": "Only this plate", "open": "Open history"
+  },
+  "plates": {
+    "title": "Plate database", "intro": "Taxi, route, municipal and emergency plates are exempt in Yellow Line. Subscriber, resident, disabled and staff plates get the tariff discount. Blacklisted plates raise an alert.",
+    "add": "Add plate", "edit": "Edit plate", "import": "Import CSV / XLSX", "search_ph": "Plate, owner or note",
+    "category": "Category", "owner": "Owner", "valid": "Valid", "valid_from": "Valid from", "valid_to": "Valid to", "note": "Note",
+    "open_ended": "no end", "saved": "Plate saved", "will_save_as": "Saved as",
+    "empty": "The database is empty", "empty_text": "Import a CSV or XLSX list, or add plates one by one.", "none_found": "No plate matches"
+  },
+  "import": {
+    "s_file": "File", "s_map": "Columns", "s_result": "Result", "drop": "Drop a CSV or XLSX file here, or click to choose",
+    "formats": "CSV (comma or semicolon) or XLSX, first row is the header", "reading": "Reading…",
+    "bad_type": "Only CSV or XLSX files.", "example": "Example:", "columns_n": "columns: {n}",
+    "f_plate": "Plate", "f_owner": "Owner", "f_category": "Category", "f_valid_from": "Valid from", "f_valid_to": "Valid to", "f_note": "Note",
+    "skip": "— skip —", "preview": "Preview", "preview_hint": "{ok} of {n} sample rows are fine. Plates are normalised to the KZ format.",
+    "check": "Check", "e_no_plate": "no plate", "e_bad_plate": "not a KZ plate", "e_bad_cat": "unknown category «{c}»",
+    "dupes": "A plate that is already in the database is updated, not duplicated.", "run": "Import", "importing": "Importing…",
+    "done": "Import finished", "inserted": "added {n}", "updated": "updated {n}", "errors": "errors {n}",
+    "row": "Row", "problem": "Problem", "another": "Import another file"
+  },
+  "testing": {
+    "title": "Testing mode", "new": "New test",
+    "s_upload": "Video", "s_zones": "Zones", "s_processing": "Processing", "s_done": "Playback",
+    "intro": "Run a recorded clip through the same engine and rules as the live cameras. The result is an annotated video with an event list.",
+    "drop": "Drop a video here, or click to choose", "formats": "MP4, MKV, AVI, MOV", "bad_type": "This is not a video file.",
+    "speedup": "Speed-up", "speedup_hint": "At this speed-up the 5-minute 1.10 rule fires after {s} s of video and the 15 free minutes end after {g} s.",
+    "upload": "Upload and open first frame", "uploading": "Uploading…",
+    "zones_hint": "Draw the zones on the first frame of the clip, as you would on a camera.", "zones_n": "zones {n}",
+    "process": "Start processing", "processing": "Processing the clip", "fps": "{n} fps", "events_so_far": "events {n}",
+    "processing_hint": "You can leave this page; the job keeps running on the server.", "failed": "Processing failed",
+    "result": "Events: {n}", "result_viol": "violations {n}", "result_pk": "sessions closed {n}, {kzt}",
+    "dl_mp4": "Annotated MP4", "dl_csv": "Events CSV", "events": "Events", "no_events": "No events in this clip.",
+    "mock_note": "Demo data: the player shows your original clip; the server returns it with boxes and timers drawn on."
+  },
+  "alerts": {
+    "title": "Alerts", "channels": "Channels", "rules": "Rules", "history": "Sent alerts",
+    "add_channel": "Add channel", "add_rule": "Add rule", "name": "Name", "saved": "Saved",
+    "cfg_bot_token": "Bot token", "cfg_chat_id": "Chat ID", "cfg_url": "URL", "cfg_host": "Broker host", "cfg_port": "Port", "cfg_topic": "Topic",
+    "test": "Send test", "testing": "Sending…", "test_ok": "test delivered", "test_fail": "test failed",
+    "no_channels": "No channels", "no_channels_text": "Add a Telegram bot, a webhook or an MQTT broker to send alerts to.",
+    "no_rules": "No rules", "when": "When", "threshold": "Lot full at, %", "cameras": "Cameras", "send_to": "Send to",
+    "no_history": "No alerts sent yet", "message": "Message", "channel": "Channel", "retry": "Retry"
+  },
+  "users": {
+    "title": "Users", "add": "Add user", "role": "Role", "you": "you", "created": "User added",
+    "roles_hint": "Admin: everything. Operator: reviews violations, edits plates and zones. Viewer: looks only.",
+    "keys": "API keys", "keys_hint": "For integrations such as an occupancy board. Read keys only read; ingest keys can push frames.",
+    "add_key": "New API key", "scope": "Access", "scope_read": "read", "scope_ingest": "ingest", "created_at": "Created",
+    "last_used": "Last used", "revoke": "Revoke", "no_keys": "No API keys", "key_once": "Copy the key now; it is shown only once."
+  },
+  "settings": {
+    "title": "Settings", "saved": "Settings saved", "general": "General", "lang_default": "Default language", "modules": "Modules on this site",
+    "grace_1_4": "1.4 grace, s", "limit_1_10": "1.10 limit, s", "grace_1_17": "1.17 grace, s", "congestion": "Congestion pause at, %",
+    "yl_hint": "When this share of cars in a zone stands still at once, it is a jam and the timers pause.",
+    "mrp": "MRP for this year, ₸", "mrp_hint": "Fines shown: 5 MRP = {five}, repeat 10 MRP = {ten}, unpaid parking 1 MRP = {one}.",
+    "storage": "Photo storage", "retention": "Keep photos, days", "prune_older": "Older than, days", "prune": "Delete old photos now",
+    "pruned": "Deleted {n} photos", "engine": "Engine", "workers": "Inference workers", "cpu_budget": "CPU budget, %",
+    "engine_hint": "All cameras share the workers; idle cameras drop to about 1 fps.",
+    "account": "My account", "new_password": "New password", "change_password": "Change password", "pw_changed": "Password changed"
+  },
+  "system": {
+    "title": "System health", "cpu": "CPU", "mem": "Memory", "uptime": "Uptime", "ws_open": "connected",
+    "workers": "Inference workers", "busy": "Busy", "infer_ms": "Inference, ms", "logs": "Recent log", "no_logs": "The log is empty"
+  },
+  "enum": {
+    "cls": { "car": "Car", "truck": "Truck", "bus": "Bus", "motorcycle": "Motorcycle" },
+    "body": { "sedan": "sedan", "hatchback": "hatchback", "suv": "SUV", "crossover": "crossover", "minivan": "minivan", "pickup": "pickup", "van": "van", "unknown": "unknown" },
+    "colour": { "white": "white", "black": "black", "grey": "grey", "silver": "silver", "red": "red", "blue": "blue", "green": "green", "yellow": "yellow", "brown": "brown", "beige": "beige", "orange": "orange", "unknown": "unknown colour" },
+    "zone": { "yellow_1_4": "No stopping (1.4)", "yellow_1_10": "No parking (1.10)", "yellow_1_17": "Stop / taxi stand (1.17)", "space": "Parking space", "gate": "Gate line", "boundary": "Analysis area" },
+    "vstatus": { "pending": "To review", "confirmed": "Confirmed", "rejected": "Rejected" },
+    "session": { "grace": "Free period", "billable": "Paying", "closed": "Closed" },
+    "timer": { "counting": "counting", "paused": "paused", "violation": "violation" },
+    "category": { "taxi": "Taxi", "route": "Route transport", "municipal": "Municipal", "emergency": "Emergency service", "subscriber": "Subscriber", "resident": "Resident", "disabled": "Disabled driver", "staff": "Staff", "blacklist": "Blacklist" },
+    "tag": { "regular": "Regular", "disabled": "Disabled", "reserved": "Reserved", "ev": "Electric vehicle" },
+    "tag_short": { "regular": "", "disabled": "dis.", "reserved": "res.", "ev": "EV" },
+    "direction": { "in": "Entry", "out": "Exit", "both": "Both ways" },
+    "reason": { "zone_enter": "Entered zone", "zone_exit": "Left zone", "violation_start": "Stopped", "violation": "Violation", "space_occupied": "Parked", "space_freed": "Space freed", "gate_in": "Gate in", "gate_out": "Gate out", "manual": "Manual" },
+    "event": { "zone_enter": "Entered zone", "zone_exit": "Left zone", "stationary": "Stopped", "violation_candidate": "Violation", "space_occupied": "Space taken", "space_freed": "Space freed", "gate_cross": "Crossed gate", "session_open": "Session opened", "session_close": "Session closed", "camera_online": "Camera online", "camera_offline": "Camera offline", "plate_blacklisted": "Blacklisted plate" },
+    "alert": { "violation_candidate": "New violation", "lot_almost_full": "Lot almost full", "plate_blacklisted": "Blacklisted plate seen", "camera_offline": "Camera offline" },
+    "channel": { "telegram": "Telegram", "webhook": "Webhook", "mqtt": "MQTT" },
+    "delivery": { "sent": "sent", "failed": "failed", "retrying": "retrying" },
+    "role": { "admin": "Administrator", "operator": "Operator", "viewer": "Viewer" },
+    "source": { "rtsp": "RTSP", "mjpeg": "HTTP MJPEG", "snapshot": "Snapshot URL", "usb": "USB camera", "file": "Video file" }
+  }
+}

@@ -43,6 +43,11 @@ class CameraIn(BaseModel):
     infer_size: int = 640
 
 
+class CameraTestIn(CameraIn):
+    """The wizard tests the stream before the camera has a name."""
+    name: str = ""
+
+
 class CameraPatch(BaseModel):
     name: str | None = None
     location: str | None = None
@@ -109,7 +114,7 @@ async def discover(ctx: AppContext = Depends(get_ctx)):
 
 
 @router.post("/cameras/test", dependencies=[Depends(operator)])
-async def test_camera(body: CameraIn, ctx: AppContext = Depends(get_ctx)):
+async def test_camera(body: CameraTestIn, ctx: AppContext = Depends(get_ctx)):
     _validate(body.source_type, None, None, None)
     password = body.password
     spec = CameraSpec(id=0, name=body.name, source_type=body.source_type, url=body.url, username=body.username,

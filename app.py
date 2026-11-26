@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     from api.main import create_app
 
     app = create_app(args.data)
-    config = uvicorn.Config(app, host=args.host, port=args.port, log_level="info", ws="websockets")
+    config = uvicorn.Config(app, host=args.host, port=args.port, log_level="info", ws="auto")
     server = uvicorn.Server(config)
     browse_host = "127.0.0.1" if args.host in ("0.0.0.0", "::") else args.host
     url = f"http://{browse_host}:{args.port}/"

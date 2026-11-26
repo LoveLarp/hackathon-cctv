@@ -37,6 +37,8 @@ def test_groups_presets_test_discover(api):
     assert all("{ip}" in p["url_template"] for p in presets)
     ok = api.post("/api/cameras/test", json=CAMERA).json()
     assert ok["ok"] and ok["width"] > 0 and base64.b64decode(ok["snapshot_b64"])[:2] == b"\xff\xd8"
+    # the wizard tests before the camera has a name
+    assert api.post("/api/cameras/test", json={**CAMERA, "name": ""}).json()["ok"]
     bad = api.post("/api/cameras/test", json={**CAMERA, "url": "rtsp://fail.local/x"}).json()
     assert bad["ok"] is False and bad["error"]
     found = api.post("/api/cameras/discover").json()

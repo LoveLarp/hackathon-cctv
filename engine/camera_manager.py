@@ -38,6 +38,13 @@ HealthCallback = Callable[[int, dict], None]
 _SOURCE_KEYS = ("source_type", "url", "username", "password", "preset", "channel", "options")
 
 
+def _quiet_close(src) -> None:
+    try:
+        src.close()
+    except Exception:
+        pass
+
+
 class _Camera:
     def __init__(self, mgr: "CameraManager", config: dict):
         self.mgr = mgr
@@ -69,15 +76,23 @@ class _Camera:
         self.thread.start()
 
     def halt(self, join: float = 3.0) -> None:
+        """Stop the ingest thread without ever blocking the caller for more than ~`join` seconds.
+
+        The thread closes its own source on exit. Closing a capture from another thread while it is
+        inside read() can deadlock inside OpenCV/FFmpeg, so we only force a close (from a throwaway
+        daemon thread) when the ingest thread is still stuck after a grace period, e.g. a hung network read."""
         self.stop.set()
-        src = self.source
-        if src is not None:
-            try:
-                src.close()  # unblocks most reads
-            except Exception:
-                pass
-        if self.thread is not None and self.thread is not threading.current_thread():
-            self.thread.join(join)
+        t = self.thread
+        if t is None or t is threading.current_thread():
+            self.thread = None
+            return
+        t.join(min(1.5, join))
+        if t.is_alive():
+            src = self.source
+            if src is not None:
+                threading.Thread(target=_quiet_close, args=(src,), daemon=True,
+                                 name=f"close-cam-{self.id}").start()
+            t.join(max(0.0, join - 1.5))
         self.thread = None
 
     def _run(self) -> None:
@@ -242,10 +257,10 @@ class CameraManager:
             if not restart:
                 cam.config = new
                 return
-            cam.halt()
             fresh = _Camera(self, new)
             fresh.state = cam.state
             self._cams[cid] = fresh
+        cam.halt()  # outside the manager lock: a slow source must not freeze the whole registry
         fresh.start()
 
     def remove(self, cam_id: int) -> None:

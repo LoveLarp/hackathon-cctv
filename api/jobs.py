@@ -18,7 +18,7 @@ from typing import Iterator
 import cv2
 from sqlmodel import Session, SQLModel
 
-from engine.types import NA_PLATE, Event, Track, TrackUpdate, Zone
+from engine.types import NA_PLATE, Event, Frame, Track, TrackUpdate, Zone
 
 from . import dto
 from .db import make_engine
@@ -264,11 +264,20 @@ class JobManager:
                                               t0=t0, on_update=on_update, on_progress=on_progress,
                                               overlay_extra=overlay_extra,
                                               should_stop=lambda: job_id in self._cancel))
-        for m in mods.values():
-            try:
-                m.on_tick(st.clock + 1.0)
-            except Exception:  # noqa: BLE001
-                log.exception("final tick failed")
+        # The clip has ended: every car is gone. Advance the scaled clock past the parking release window
+        # and the yellow-line re-id window so sessions close with their amount and violations end.
+        end_clock = st.clock
+        last = st.last_update
+        for dt in (1.0, 15.0, 35.0, 65.0):
+            st.clock = end_clock + dt
+            for m in mods.values():
+                try:
+                    if last is not None:
+                        f = last.frame
+                        m.on_update(TrackUpdate(Frame(f.camera_id, st.clock, f.image, f.seq + 1), [], []))
+                    m.on_tick(st.clock)
+                except Exception:  # noqa: BLE001
+                    log.exception("final tick failed")
         jdb.dispose()
         events = sorted(st.events, key=lambda e: e["video_t"])
         (out / "events.json").write_text(json.dumps(events, ensure_ascii=False, default=str), encoding="utf-8")

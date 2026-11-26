@@ -128,3 +128,48 @@ def test_spec_to_config():
 
     c = spec_to_config(Spec())
     assert c["id"] == 4 and c["url"] == "rtsp://u:p@h/x" and c["infer_size"] == 416
+
+
+def test_update_never_blocks_on_a_hanging_source(tmp_path, monkeypatch):
+    """Regression: disabling a camera froze the API when close() on its capture hung (OpenCV
+    cross-thread release). halt() must return within its budget and must not hold the registry lock."""
+    import threading
+    import engine.camera_manager as cmmod
+    from engine.sources.base import Source
+
+    forever = threading.Event()
+
+    class Stuck(Source):
+        kind = "file"
+
+        def open(self):
+            self.is_open = True
+
+        def _grab(self):
+            time.sleep(0.05)
+            return None
+
+        def close(self):
+            forever.wait()  # simulates a release() that never returns
+
+    stuck_reads = threading.Event()
+
+    class StuckRead(Stuck):
+        def _grab(self):
+            stuck_reads.set()
+            forever.wait()  # a network read that never returns
+
+    monkeypatch.setattr(cmmod, "make_source", lambda cfg, cid: StuckRead(cid) if cfg.get("url") == "hang" else Stuck(cid))
+    cm = CameraManager()
+    cm.add({"id": 1, "source_type": "file", "url": "x", "stall_s": 999})
+    cm.add({"id": 2, "source_type": "file", "url": "hang", "stall_s": 999})
+    stuck_reads.wait(3)
+    t = time.time()
+    cm.update({"id": 2, "enabled": False})
+    assert time.time() - t < 4.0
+    t = time.time()
+    assert cm.health(1) is not None  # registry lock is free
+    cm.update({"id": 1, "enabled": False})
+    assert time.time() - t < 4.0
+    forever.set()
+    cm.stop()

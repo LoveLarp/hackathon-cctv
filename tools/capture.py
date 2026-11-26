@@ -31,7 +31,7 @@ async def main(base, user, pw, out, routes):
                 path, _, w = r.partition("@"); w = int(w or 1440)
                 await cmd("Emulation.setDeviceMetricsOverride", width=w, height=900 if w > 600 else 844,
                           deviceScaleFactor=1, mobile=w <= 600)
-                await cmd("Page.navigate", url=base + path); await asyncio.sleep(6)
+                await cmd("Page.navigate", url=base + "/#" + path); await asyncio.sleep(6)
                 loc = await cmd("Runtime.evaluate", expression="location.pathname")
                 print("at", loc.get("result", {}).get("value"))
                 shot = await cmd("Page.captureScreenshot", format="png")

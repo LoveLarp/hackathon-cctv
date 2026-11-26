@@ -1,0 +1,172 @@
+{
+ "enum": {
+  "cls": {
+   "car": "Car",
+   "truck": "Truck",
+   "bus": "Bus",
+   "motorcycle": "Motorcycle"
+  },
+  "body": {
+   "sedan": "sedan",
+   "hatchback": "hatchback",
+   "suv": "SUV",
+   "crossover": "crossover",
+   "minivan": "minivan",
+   "pickup": "pickup",
+   "van": "van",
+   "unknown": "unknown"
+  },
+  "colour": {
+   "white": "white",
+   "black": "black",
+   "grey": "grey",
+   "silver": "silver",
+   "red": "red",
+   "blue": "blue",
+   "green": "green",
+   "yellow": "yellow",
+   "brown": "brown",
+   "beige": "beige",
+   "orange": "orange",
+   "unknown": "unknown colour"
+  },
+  "zone": {
+   "yellow_1_4": "No stopping (1.4)",
+   "yellow_1_10": "No parking (1.10)",
+   "yellow_1_17": "Stop / taxi stand (1.17)",
+   "space": "Parking space",
+   "gate": "Gate line",
+   "boundary": "Analysis area"
+  },
+  "vstatus": {
+   "pending": "To review",
+   "confirmed": "Confirmed",
+   "rejected": "Rejected"
+  },
+  "session": {
+   "grace": "Free period",
+   "billable": "Paying",
+   "closed": "Closed"
+  },
+  "timer": {
+   "counting": "counting",
+   "paused": "paused",
+   "violation": "violation"
+  },
+  "category": {
+   "taxi": "Taxi",
+   "route": "Route transport",
+   "municipal": "Municipal",
+   "emergency": "Emergency service",
+   "subscriber": "Subscriber",
+   "resident": "Resident",
+   "disabled": "Disabled driver",
+   "staff": "Staff",
+   "blacklist": "Blacklist"
+  },
+  "tag": {
+   "regular": "Regular",
+   "disabled": "Disabled",
+   "reserved": "Reserved",
+   "ev": "Electric vehicle"
+  },
+  "tag_short": {
+   "regular": "",
+   "disabled": "dis.",
+   "reserved": "res.",
+   "ev": "EV"
+  },
+  "direction": {
+   "in": "Entry",
+   "out": "Exit",
+   "both": "Both ways"
+  },
+  "reason": {
+   "zone_enter": "Entered zone",
+   "zone_exit": "Left zone",
+   "violation_start": "Stopped",
+   "violation": "Violation",
+   "space_occupied": "Parked",
+   "space_freed": "Space freed",
+   "gate_in": "Gate in",
+   "gate_out": "Gate out",
+   "manual": "Manual"
+  },
+  "event": {
+   "zone_enter": "Entered zone",
+   "zone_exit": "Left zone",
+   "stationary": "Stopped",
+   "violation_candidate": "Violation",
+   "space_occupied": "Space taken",
+   "space_freed": "Space freed",
+   "gate_cross": "Crossed gate",
+   "session_open": "Session opened",
+   "session_close": "Session closed",
+   "camera_online": "Camera online",
+   "camera_offline": "Camera offline",
+   "plate_blacklisted": "Blacklisted plate"
+  },
+  "alert": {
+   "violation_candidate": "New violation",
+   "lot_almost_full": "Lot almost full",
+   "plate_blacklisted": "Blacklisted plate seen",
+   "camera_offline": "Camera offline"
+  },
+  "channel": {
+   "telegram": "Telegram",
+   "webhook": "Webhook",
+   "mqtt": "MQTT"
+  },
+  "delivery": {
+   "sent": "sent",
+   "failed": "failed",
+   "retrying": "retrying"
+  },
+  "role": {
+   "admin": "Administrator",
+   "operator": "Operator",
+   "viewer": "Viewer"
+  },
+  "source": {
+   "rtsp": "RTSP",
+   "mjpeg": "HTTP MJPEG",
+   "snapshot": "Snapshot URL",
+   "usb": "USB camera",
+   "file": "Video file"
+  }
+ },
+ "alert": {
+  "camera": "Camera",
+  "time": "Time",
+  "plate": "Plate",
+  "plate_na": "not read",
+  "vehicle": "Vehicle",
+  "zone": "Zone",
+  "duration": "Duration",
+  "fine": "Fine (reference)",
+  "amount": "Amount",
+  "occupancy": "Occupied",
+  "test": "Test message from the CCTV platform"
+ },
+ "export": {
+  "plate": "Plate",
+  "owner": "Owner",
+  "category": "Category",
+  "valid_from": "Valid from",
+  "valid_to": "Valid to",
+  "note": "Note",
+  "video_t": "Video time, s",
+  "ts": "Time",
+  "type": "Event",
+  "module": "Module",
+  "camera": "Camera",
+  "zone": "Zone",
+  "track": "Track",
+  "vehicle": "Vehicle"
+ },
+ "module": {
+  "core": "Core",
+  "yellow_line": "Yellow Line",
+  "parking": "Parking"
+ }
+}

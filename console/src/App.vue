@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from './api'
 import { useSession } from './stores/session'
@@ -13,7 +13,6 @@ import ToastHost from './components/ToastHost.vue'
 const s = useSession()
 const live = useLive()
 const route = useRoute()
-const router = useRouter()
 const { t } = useI18n()
 const navOpen = ref(false)
 const clock = ref(Date.now() / 1000)
@@ -52,10 +51,6 @@ const nav = computed<{ title: string; items: NavItem[] }[]>(() => {
   return groups
 })
 
-function logout(): void {
-  s.logout()
-  void router.replace({ name: 'login' })
-}
 </script>
 
 <template>
@@ -69,9 +64,10 @@ function logout(): void {
       </button>
       <span v-if="api.mocked" class="chip plain mockchip" :title="t('shell.mock_hint')">{{ t('shell.mock') }}</span>
       <span class="spacer" />
-      <span class="clock num wide-only" :title="t('shell.tz')">{{ formatDate(clock) }} <b>{{ formatTime(clock, true) }}</b></span>
-      <span class="chip wide-only" :class="live.socketStatus === 'open' ? 'ok' : 'warn'">
-        {{ live.socketStatus === 'open' ? t('shell.live') : t('shell.reconnecting') }}
+      <span class="status wide-only" :class="live.socketStatus === 'open' ? 'ok' : 'warn'"
+        :title="live.socketStatus === 'open' ? t('shell.live') : t('shell.reconnecting')">
+        <i class="dot" aria-hidden="true" />
+        <span class="clock num" :title="t('shell.tz')">{{ formatDate(clock) }} <b>{{ formatTime(clock, true) }}</b></span>
       </span>
       <LangPicker />
       <button class="btn btn-quiet btn-icon" type="button" :aria-label="t('shell.theme')" :title="t('shell.theme')" @click="s.theme = s.theme === 'dark' ? 'light' : 'dark'">
@@ -95,15 +91,6 @@ function logout(): void {
           <span>{{ t(it.label) }}</span>
           <span v-if="it.count" class="count num">{{ it.count }}</span>
         </RouterLink>
-      </div>
-      <div class="nav-user">
-        <div>
-          <p class="uname">{{ s.user?.username }}</p>
-          <p class="small muted">{{ t(`enum.role.${s.user?.role ?? 'viewer'}`) }}</p>
-        </div>
-        <button class="btn btn-quiet btn-icon" type="button" :aria-label="t('shell.logout')" :title="t('shell.logout')" @click="logout">
-          <Icon name="logout" />
-        </button>
       </div>
     </nav>
     <div class="scrim" @click="navOpen = false" />
@@ -139,7 +126,30 @@ function logout(): void {
   color: var(--muted);
   font-weight: 500;
 }
+.top > * {
+  flex-shrink: 0;
+}
+.top > .spacer {
+  flex: 1 1 auto;
+}
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+.status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ok);
+}
+.status.warn .dot {
+  background: var(--warn);
+}
 .clock {
+  white-space: nowrap;
   color: var(--muted);
   font-size: var(--fs-s);
 }
@@ -205,19 +215,6 @@ function logout(): void {
   font-weight: 700;
   text-align: center;
   line-height: 20px;
-}
-.nav-user {
-  margin-top: auto;
-  padding: 12px 10px 2px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  border-top: 1px solid var(--line);
-}
-.uname {
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 .main {
   min-width: 0;

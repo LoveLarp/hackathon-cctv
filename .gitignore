@@ -10,3 +10,4 @@ models/*.pt
 models/alpr/
 auto.crt
 auto.key
+.runtime/

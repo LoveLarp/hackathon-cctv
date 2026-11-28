@@ -35,6 +35,10 @@ function tone(r: { s?: { state: string; amount_kzt: number } }): string {
     </header>
     <p v-if="!rows.length" class="small muted">{{ t('pk.no_spaces') }}</p>
     <table v-else class="table num tight">
+      <colgroup>
+        <col style="width: 11%" /><col style="width: 15%" /><col style="width: 12%" />
+        <col style="width: 15%" /><col style="width: 15%" /><col />
+      </colgroup>
       <thead>
         <tr>
           <th>{{ t('pk.space') }}</th>
@@ -96,6 +100,16 @@ function tone(r: { s?: { state: string; amount_kzt: number } }): string {
 .tight td {
   padding: 6px 6px;
   white-space: nowrap;
+}
+.tight {
+  width: 100%;
+  table-layout: fixed;
+}
+.tight th:last-child,
+.tight td:last-child {
+  padding-left: 28px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .tight th:first-child,
 .tight td:first-child {

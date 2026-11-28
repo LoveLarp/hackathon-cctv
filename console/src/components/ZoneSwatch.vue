@@ -10,14 +10,16 @@ defineProps<{ kind: ZoneKind | string; width?: number }>()
   <svg class="swatch" :width="width ?? 34" height="14" viewBox="0 0 34 14" aria-hidden="true">
     <rect x="0" y="0" width="34" height="14" rx="3" class="road" />
     <template v-if="kind === 'yellow_1_4'">
-      <line x1="3" y1="10" x2="31" y2="10" class="y" stroke-width="3" />
+      <line x1="3" y1="7" x2="31" y2="7" class="h" stroke-width="5" />
+      <line x1="3" y1="7" x2="31" y2="7" class="y" stroke-width="3" />
     </template>
     <template v-else-if="kind === 'yellow_1_10'">
-      <line x1="3" y1="10" x2="31" y2="10" class="y" stroke-width="3" stroke-dasharray="5 3" />
+      <line x1="3" y1="7" x2="31" y2="7" class="h" stroke-width="5" stroke-dasharray="6 2" />
+      <line x1="3" y1="7" x2="31" y2="7" class="y" stroke-width="3" stroke-dasharray="5 3" />
     </template>
     <template v-else-if="kind === 'yellow_1_17'">
-      <line x1="3" y1="11" x2="31" y2="11" class="y" stroke-width="1.6" />
-      <polyline points="3,11 6.5,3.5 10,11 13.5,3.5 17,11 20.5,3.5 24,11 27.5,3.5 31,11" class="y" stroke-width="1.6" fill="none" stroke-linejoin="miter" />
+      <polyline points="3,10.5 6.5,3.5 10,10.5 13.5,3.5 17,10.5 20.5,3.5 24,10.5 27.5,3.5 31,10.5" class="h" stroke-width="3.6" fill="none" stroke-linejoin="miter" />
+      <polyline points="3,10.5 6.5,3.5 10,10.5 13.5,3.5 17,10.5 20.5,3.5 24,10.5 27.5,3.5 31,10.5" class="y" stroke-width="1.8" fill="none" stroke-linejoin="miter" />
     </template>
     <template v-else-if="kind === 'space'">
       <path d="M9 3 V11 H25 V3" class="w" stroke-width="1.5" fill="none" />
@@ -42,7 +44,10 @@ defineProps<{ kind: ZoneKind | string; width?: number }>()
   fill: var(--frame-bg);
 }
 .y {
-  stroke: var(--marking);
+  stroke: var(--zone-yellow);
+}
+.h {
+  stroke: rgb(var(--zone-halo-rgb) / 0.8);
 }
 .w {
   stroke: var(--on-frame);

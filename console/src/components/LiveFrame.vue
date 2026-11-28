@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import type { Camera, SessionDTO, TrackDTO, YlTimer, Zone } from '../api/types'
 import { formatClock, formatKzt, formatTime } from '../lib/format'
-import { gateArrow, isYellow, labelAnchor, pointsAttr, zigzagPath } from '../lib/zones'
+import { centroid, gateArrow, isYellow, labelAnchor, pointsAttr, zigzagPath } from '../lib/zones'
 import { useWords } from '../lib/words'
 import { placeLabels, type LabelIn } from '../lib/overlayLabels'
 
@@ -81,6 +81,17 @@ const sessionBySpace = computed(() => {
 })
 const timerByTrack = computed(() => new Map(props.timers.map((x) => [x.track_id, x])))
 const violatingZones = computed(() => new Set(props.timers.filter((x) => x.state === 'violation').map((x) => x.zone_id)))
+/** A yellow zone with a car whose timer runs (not yet a violation) is drawn orange. */
+const countingZones = computed(() => new Set(props.timers.filter((x) => x.state === 'counting').map((x) => x.zone_id)))
+/** Cached zigzag paths: recomputed only when the zones change, not on every tracks message. */
+const zigzags = computed(() => new Map(props.zones.filter((z) => z.kind === 'yellow_1_17').map((z) => [z.id, zigzagPath(z.polygon)])))
+function yellowState(z: Zone): '' | 'count' | 'due' {
+  if (!live.value) return ''
+  return violatingZones.value.has(z.id) ? 'due' : countingZones.value.has(z.id) ? 'count' : ''
+}
+function zoneTitle(z: Zone): string {
+  return isYellow(z.kind) ? `${zoneCode(z.kind)} · ${t(`violations.rule_${z.kind}`)} · ${z.label}` : z.label
+}
 
 function zoneClass(z: Zone): string[] {
   const c = [`z-${z.kind}`]
@@ -88,7 +99,11 @@ function zoneClass(z: Zone): string[] {
     const s = sessionBySpace.value.get(z.id)
     if (s) c.push(s.state === 'billable' && s.amount_kzt > 0 ? 'is-paid' : 'is-taken')
   }
-  if (violatingZones.value.has(z.id)) c.push('is-due')
+  if (isYellow(z.kind)) {
+    c.push('yl')
+    const st = yellowState(z)
+    if (st) c.push(`is-${st}`)
+  }
   return c
 }
 
@@ -183,8 +198,16 @@ const labels = computed(() => {
         const [ax, ay] = labelAnchor(z)
         const text = z.kind === 'gate' ? z.label : zoneCode(z.kind)
         const lh = px(smallPx * 1.45)
-        items.push({ key: `z${z.id}`, text, cls: `zl zl-${z.kind === 'gate' ? 'gate' : 'yellow'}`, fontPx: smallPx,
-          spots: [[ax, ay - lh - px(2)], [ax, ay + px(2)]] })
+        if (z.kind === 'gate') {
+          items.push({ key: `z${z.id}`, text, cls: 'zl zl-gate', fontPx: smallPx, spots: [[ax, ay - lh - px(2)], [ax, ay + px(2)]] })
+          continue
+        }
+        // one chip per yellow zone: above its top corner, else just inside it, else at the centre
+        const [cx, cy] = centroid(z.polygon)
+        const st = yellowState(z)
+        const lw = px(text.length * smallPx * 0.6 + 10)
+        items.push({ key: `z${z.id}`, text, cls: `zl zl-yellow${st ? ` zl-${st}` : ''}`, fontPx: smallPx, force: true,
+          spots: [[ax, ay - lh - px(3)], [ax, ay + px(3)], [cx - lw / 2, cy - lh / 2], [ax - lw - px(3), ay]] })
       }
     }
   }
@@ -270,14 +293,25 @@ watch(live, (on, was) => {
     />
     <svg class="layer overlay" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" aria-hidden="true">
       <g v-for="z in visibleZones" :key="z.id" :class="zoneClass(z)">
-        <title>{{ z.label }}</title>
+        <title>{{ zoneTitle(z) }}</title>
         <template v-if="z.kind === 'gate'">
           <polyline :points="pointsAttr(z.polygon)" class="gate-line" vector-effect="non-scaling-stroke" />
           <path :d="gateArrow(z.polygon, String(z.params.in_side ?? 'left'))" class="gate-arrow" vector-effect="non-scaling-stroke" />
         </template>
+        <template v-else-if="isYellow(z.kind)">
+          <!-- dark halo under a strong yellow stroke: reads on asphalt and on light concrete alike (no filters) -->
+          <template v-if="z.kind === 'yellow_1_17'">
+            <polygon :points="pointsAttr(z.polygon)" class="fill no-stroke" />
+            <path :d="zigzags.get(z.id)" class="zig-halo" vector-effect="non-scaling-stroke" />
+            <path :d="zigzags.get(z.id)" class="zig" vector-effect="non-scaling-stroke" />
+          </template>
+          <template v-else>
+            <polygon :points="pointsAttr(z.polygon)" class="halo" vector-effect="non-scaling-stroke" />
+            <polygon :points="pointsAttr(z.polygon)" class="fill" vector-effect="non-scaling-stroke" />
+          </template>
+        </template>
         <template v-else>
           <polygon :points="pointsAttr(z.polygon)" class="fill" vector-effect="non-scaling-stroke" />
-          <path v-if="z.kind === 'yellow_1_17'" :d="zigzagPath(z.polygon)" class="zig" vector-effect="non-scaling-stroke" />
         </template>
       </g>
       <rect
@@ -344,26 +378,70 @@ img.layer {
 .fill {
   stroke-width: 1.5;
 }
-.z-yellow_1_4 .fill {
-  fill: rgb(var(--marking-rgb) / 0.1);
-  stroke: rgb(var(--marking-rgb) / 0.85);
+/* Yellow markings: the one thing that must read on busy video. Strong yellow on a dark halo; the stroke
+   pattern tells the kind (1.4 solid, 1.10 long dashes, 1.17 zigzag across the band); the fill is light.
+   Colour tells the state: orange while a car is counting, red while a violation is active. */
+.yl {
+  --yl: var(--zone-yellow);
+  --yl-rgb: var(--zone-yellow-rgb);
 }
-.z-yellow_1_10 .fill {
-  fill: rgb(var(--marking-rgb) / 0.08);
-  stroke: rgb(var(--marking-rgb) / 0.85);
-  stroke-dasharray: 10 6;
+.yl.is-count {
+  --yl: var(--zone-count);
+  --yl-rgb: var(--zone-count-rgb);
 }
-.z-yellow_1_17 .fill {
-  fill: rgb(var(--marking-rgb) / 0.07);
-  stroke: rgb(var(--marking-rgb) / 0.7);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
+.yl.is-due {
+  --yl: var(--zone-due);
+  --yl-rgb: var(--zone-due-rgb);
 }
-.zig {
+.yl .halo,
+.yl .zig-halo {
   fill: none;
-  stroke: rgb(var(--marking-rgb) / 0.85);
-  stroke-width: 1.5;
+  stroke: rgb(var(--zone-halo-rgb) / 0.7);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+.yl .fill {
+  fill: rgb(var(--yl-rgb) / 0.12);
+  stroke: var(--yl);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+.yl.is-count .fill {
+  fill: rgb(var(--yl-rgb) / 0.16);
+}
+.yl.is-due .fill {
+  fill: rgb(var(--yl-rgb) / 0.22);
+  stroke-width: 3;
+}
+.z-yellow_1_10 .halo,
+.z-yellow_1_10 .fill {
+  stroke-dasharray: 14 9;
+}
+.z-yellow_1_10 .halo {
+  stroke-dasharray: 16 7;
+  stroke-dashoffset: 1;
+}
+.yl .fill.no-stroke {
+  stroke: none;
+}
+.yl .zig {
+  fill: none;
+  stroke: var(--yl);
+  stroke-width: 2.5;
   stroke-linejoin: miter;
+}
+.zig-halo {
+  stroke-linejoin: miter;
+}
+.compact .yl .fill {
+  stroke-width: 2;
+}
+.compact .yl .halo,
+.compact .yl .zig-halo {
+  stroke-width: 4;
+}
+.compact .yl .zig {
+  stroke-width: 1.5;
 }
 .z-space .fill {
   fill: none;
@@ -377,11 +455,6 @@ img.layer {
 .z-space.is-paid .fill {
   fill: rgb(var(--frame-paid-rgb) / 0.08);
   stroke: rgb(var(--frame-paid-rgb) / 0.75);
-}
-.z-yellow_1_4.is-due .fill,
-.z-yellow_1_10.is-due .fill,
-.z-yellow_1_17.is-due .fill {
-  fill: rgb(var(--frame-due-rgb) / 0.18);
 }
 .z-boundary .fill {
   fill: none;
@@ -399,7 +472,8 @@ img.layer {
   stroke: rgb(var(--on-frame-rgb) / 0.6);
   stroke-width: 1.5;
 }
-.compact .fill {
+.compact .z-space .fill,
+.compact .z-boundary .fill {
   stroke-width: 1;
 }
 
@@ -472,7 +546,17 @@ img.layer {
   color: var(--frame-paid);
 }
 .zl-yellow {
-  color: var(--marking);
+  background: var(--zone-yellow);
+  color: rgb(var(--zone-halo-rgb));
+  font-weight: 750;
+  box-shadow: 0 0 0 1px rgb(var(--zone-halo-rgb) / 0.75);
+}
+.zl-yellow.zl-count {
+  background: var(--zone-count);
+}
+.zl-yellow.zl-due {
+  background: var(--zone-due);
+  color: #fff;
 }
 .tone-ok {
   color: var(--frame-ok-ink);

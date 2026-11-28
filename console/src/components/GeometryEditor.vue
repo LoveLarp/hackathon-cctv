@@ -436,6 +436,8 @@ const hint = computed(() => {
               <path :d="gateArrow(z.polygon, String(z.params.in_side ?? 'left'))" class="gate-line" vector-effect="non-scaling-stroke" />
             </template>
             <template v-else>
+              <polygon v-if="isYellow(z.kind) && z.kind !== 'yellow_1_17'" :points="pointsAttr(z.polygon)" class="halo" vector-effect="non-scaling-stroke" />
+              <path v-if="z.kind === 'yellow_1_17'" :d="zigzagPath(z.polygon)" class="halo" vector-effect="non-scaling-stroke" />
               <polygon :points="pointsAttr(z.polygon)" class="fill" vector-effect="non-scaling-stroke" />
               <path v-if="z.kind === 'yellow_1_17'" :d="zigzagPath(z.polygon)" class="zig" vector-effect="non-scaling-stroke" />
             </template>
@@ -640,25 +642,36 @@ const hint = computed(() => {
   stroke-width: 2;
   cursor: move;
 }
+.halo {
+  fill: none;
+  stroke: rgb(var(--zone-halo-rgb) / 0.7);
+  stroke-width: 5;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.z-yellow_1_10 .halo {
+  stroke-dasharray: 16 7;
+}
 .z-yellow_1_4 .fill {
-  fill: rgb(var(--marking-rgb) / 0.24);
-  stroke: var(--marking);
+  fill: rgb(var(--zone-yellow-rgb) / 0.2);
+  stroke: var(--zone-yellow);
+  stroke-width: 2.5;
 }
 .z-yellow_1_10 .fill {
-  fill: rgb(var(--marking-rgb) / 0.2);
-  stroke: var(--marking);
-  stroke-dasharray: 10 6;
+  fill: rgb(var(--zone-yellow-rgb) / 0.16);
+  stroke: var(--zone-yellow);
+  stroke-width: 2.5;
+  stroke-dasharray: 14 9;
 }
 .z-yellow_1_17 .fill {
-  fill: rgb(var(--marking-rgb) / 0.18);
-  stroke: var(--marking);
-  stroke-width: 1;
-  stroke-dasharray: 3 4;
+  fill: rgb(var(--zone-yellow-rgb) / 0.14);
+  stroke: none;
 }
 .zig {
   fill: none;
-  stroke: var(--marking);
-  stroke-width: 2;
+  stroke: var(--zone-yellow);
+  stroke-width: 2.5;
+  stroke-linejoin: miter;
   pointer-events: none;
 }
 .z-space .fill {

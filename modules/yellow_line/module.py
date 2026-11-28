@@ -100,6 +100,36 @@ class YellowLineModule:
     def on_tick(self, now: float) -> None:
         return None
 
+    def protected_snapshot_ids(self) -> set[int]:
+        """Snapshots that evidence a violation: retention (`Runtime.prune`) must never delete them."""
+        out: set[int] = set()
+        if self.engine is None:
+            return out
+        with Session(self.engine) as s:
+            for raw, end in s.exec(select(YLViolation.snapshot_ids_json, YLViolation.end_snapshot_id)).all():
+                try:
+                    out.update(int(i) for i in json.loads(raw or "[]"))
+                except (ValueError, TypeError):
+                    pass
+                if end:
+                    out.add(int(end))
+        return out
+
+    def camera_removed(self, camera_id: int) -> None:
+        """The camera is gone: its violations stay in the history, but are closed (nothing can end them later)."""
+        with self._lock:
+            now = self.services.now() if self.services is not None else time.time()
+            for key in [k for k in self._recs if k[0] == camera_id]:
+                self._recs.pop(key, None)
+            self._orphans = [o for o in self._orphans if o.camera_id != camera_id]
+            with Session(self.engine) as s:
+                for v in s.exec(select(YLViolation).where(YLViolation.camera_id == camera_id,
+                                                          YLViolation.ended_ts == None)).all():  # noqa: E711
+                    v.ended_ts = max(now, v.flagged_ts)
+                    v.duration_s = max(0.0, v.ended_ts - v.started_ts)
+                    s.add(v)
+                s.commit()
+
     def live_state(self, camera_id: int | None) -> dict:
         with self._lock:
             items = [
@@ -279,6 +309,8 @@ class YellowLineModule:
                 continue
             if ap.differs(o.sig, sig):
                 continue
+            if any(o is x for x in self._recs.values()) and t.last_ts - o.last_in_ts > rules.JITTER_S * self._scale:
+                continue        # that car has not been seen here for a while: it is not a twin of this one
             if rules.same_spot(o.stop_bbox or o.bbox, tuple(t.bbox))[0] and not (o.drove_off and o.track_id != t.track_id):
                 return True
         return False

@@ -867,7 +867,7 @@ export const mockApi: Api = {
       (!q.status || v.status === q.status) && (!q.camera_id || v.camera_id === q.camera_id) &&
       (!q.from || v.flagged_ts >= q.from) && (!q.to || v.flagged_ts <= q.to))
       .sort((a, b) => b.flagged_ts - a.flagged_ts)
-    return { items, total: items.length }
+    return { items: items.slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 200)), total: items.length }
   }),
   confirmViolation: (id) => delay(() => {
     const v = violations.find((x) => x.id === id)!

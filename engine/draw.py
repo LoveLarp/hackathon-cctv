@@ -5,7 +5,8 @@
 Kept calm on purpose (it matches the console's own overlay): thin, half-transparent outlines and boxes;
 no plates or track ids on the video; a small chip only for a car that matters (yellow-zone timer, amount
 owed in a paid space); small zone labels that are skipped where they would collide with a chip or another
-label. Zones keep their real markings: 1.4 solid yellow, 1.10 dashed, 1.17 zigzag; spaces are grey outlines,
+label. Yellow zones are drawn loud (yellow on a dark halo, whole outline in the marking's pattern: 1.4 solid,
+1.10 dashed, 1.17 zigzag; orange while counting, red on a violation); spaces are grey outlines,
 green when taken, red when the car owes; gates are a line with an arrow towards the "in" side.
 Text uses OpenCV's Latin font, so labels stay ASCII.
 """
@@ -172,17 +173,50 @@ def draw_zone(img: np.ndarray, z: Zone, state: str | None = None) -> None:
         for a, b in _edges(poly):
             dashed_line(img, a, b, GREY, 1, 10 * k, 8 * k)
         return
-    # yellow markings, drawn as on the road but lighter than before
-    col = STATE_COLOURS.get(state, YELLOW) if state else YELLOW
-    _fill(img, poly, col, 0.08)
-    if z.kind == "yellow_1_4":
-        cv2.polylines(img, [_pts(poly)], True, col, th, cv2.LINE_AA)
-    elif z.kind == "yellow_1_10":
+    draw_yellow(img, z, state)
+
+
+# Yellow zones must read on busy video, on asphalt and light concrete alike: a strong yellow outline over a
+# dark halo, in the zone's own marking pattern (the whole border: 1.4 solid, 1.10 dashed, 1.17 zigzag), and a
+# light fill. Orange while a car is counting, red while a violation is active. Drawn straight onto the frame
+# (not into the faint layer), with plain cv2 lines: no blur, cheap on a weak PC.
+YL_YELLOW = (26, 210, 255)
+YL_COUNT = (31, 138, 255)
+YL_DUE = (48, 59, 255)
+HALO = (12, 18, 20)
+
+
+def yellow_colour(state: str | None):
+    if state == "violation":
+        return YL_DUE
+    if state in ("counting", "warning"):
+        return YL_COUNT
+    return YL_YELLOW
+
+
+def _yl_stroke(img, z: Zone, col, thick: int, k: float) -> None:
+    poly = z.polygon
+    if z.kind == "yellow_1_10":
         for a, b in _edges(poly):
-            dashed_line(img, a, b, col, th, 18 * k, 12 * k)
+            dashed_line(img, a, b, col, thick, 16 * k, 10 * k)
     elif z.kind == "yellow_1_17":
+        short = min((math.dist(a, b) for a, b in _edges(poly)), default=40.0)
+        step = max(8.0 * k, min(24.0 * k, short / 4))
         for a, b in _edges(poly):
-            zigzag_line(img, a, b, col, max(1, th - 1), 14 * k, 5 * k)
+            zigzag_line(img, a, b, col, thick, step, step * 0.45)
+    else:
+        cv2.polylines(img, [_pts(poly)], True, col, thick, cv2.LINE_AA)
+
+
+def draw_yellow(img: np.ndarray, z: Zone, state: str | None = None) -> None:
+    if len(z.polygon) < 3:
+        return
+    k = _scale(img)
+    col = yellow_colour(state)
+    _fill(img, z.polygon, col, 0.22 if state == "violation" else 0.12)
+    th = max(2, int(round(2.2 * k)))
+    _yl_stroke(img, z, HALO, th + max(2, int(round(2 * k))), k)
+    _yl_stroke(img, z, col, th, k)
 
 
 SHORT = {"yellow_1_4": "1.4", "yellow_1_10": "1.10", "yellow_1_17": "1.17"}
@@ -212,8 +246,18 @@ def zone_label(img: np.ndarray, z: Zone, placed: list[Rect], state: str | None =
         y2 = int(max(p[1] for p in poly))
         text(img, z.label, (tx, ty), fg, sc, placed=placed, tries=[(tx, y2 - int(4 * k))], force=False)
         return
-    label = f"{SHORT.get(z.kind, '')} {z.label}".strip()
-    text(img, label, (x1, y1 - 3), DARK, sc, bg=YELLOW, placed=placed, tries=[(x1, y1 + th + 6)], force=False)
+    # one compact chip per yellow zone ("1.4" / "1.10" / "1.17"), state-coloured, dodging other labels
+    cx = int(sum(p[0] for p in poly) / len(poly))
+    cy = int(sum(p[1] for p in poly) / len(poly))
+    top = min(poly, key=lambda p: p[1] + p[0] * 0.05)
+    tx, ty = int(top[0]), int(top[1])
+    sc = max(0.42, 0.42 * k)
+    bg = yellow_colour(state)
+    fg = WHITE if state == "violation" else HALO
+    r = text(img, SHORT.get(z.kind, z.label), (tx, ty - int(4 * k)), fg, sc, bg=bg, thick=max(1, int(k)),
+             placed=placed, tries=[(tx, ty + th + int(8 * k)), (cx - int(12 * k), cy), (x1 - int(30 * k), ty)], force=True)
+    if r is not None:
+        cv2.rectangle(img, (r[0] - 1, r[1] - 1), (r[2], r[3]), HALO, 1)
 
 
 def describe(t: Track) -> str:
@@ -274,7 +318,8 @@ def draw_overlay(image: np.ndarray, zones: Iterable[Zone] = (), tracks: Iterable
     # 1) outlines and boxes on one layer, blended once so they stay light
     layer = img.copy()
     for z in zones:
-        draw_zone(layer, z, zs.get(z.id))
+        if not z.kind.startswith("yellow"):
+            draw_zone(layer, z, zs.get(z.id))
     if roi is not None:
         x1, y1, x2, y2 = (int(v) for v in roi)
         for a, b in _edges([(x1, y1), (x2, y1), (x2, y2), (x1, y2)]):
@@ -282,6 +327,21 @@ def draw_overlay(image: np.ndarray, zones: Iterable[Zone] = (), tracks: Iterable
     for t in tracks:
         draw_box(layer, t, ts.get(t.track_id))
     cv2.addWeighted(layer, FAINT, img, 1 - FAINT, 0, dst=img)
+    # yellow zones at full strength, over the faint layer; a zone without an explicit state takes the
+    # loudest state of the timed cars standing in it (bottom-centre of the box inside the polygon)
+    loud = [(t, ts[t.track_id]) for t in tracks if ts.get(t.track_id) in ("counting", "warning", "violation")]
+    for z in zones:
+        if not z.kind.startswith("yellow"):
+            continue
+        st = zs.get(z.id)
+        if st is None and loud and len(z.polygon) >= 3:
+            cnt = _pts(z.polygon)
+            for t, s in loud:
+                foot = (float((t.bbox[0] + t.bbox[2]) / 2), float(t.bbox[3]))
+                if cv2.pointPolygonTest(cnt, foot, False) >= 0:
+                    st = "violation" if s == "violation" or st == "violation" else "counting"
+            zs = {**zs, z.id: st} if st else zs
+        draw_yellow(img, z, st)
     # 2) text: chips of the cars that matter first, then zone labels where there is room
     placed: list[Rect] = []
     if header:

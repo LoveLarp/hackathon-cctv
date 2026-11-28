@@ -8,7 +8,7 @@ import { useLive } from '../stores/live'
 import { useSession } from '../stores/session'
 import { useToast } from '../stores/toast'
 import { errorText, useAsync } from '../lib/useAsync'
-import { formatDateTime, formatKzt, formatTime, groupDigits } from '../lib/format'
+import { dayStart, formatDateTime, formatKzt, formatTime, groupDigits } from '../lib/format'
 import { useWords } from '../lib/words'
 import StateBlock from '../components/StateBlock.vue'
 import ZoneSwatch from '../components/ZoneSwatch.vue'
@@ -28,9 +28,25 @@ const { describe, zoneCode, duration, en } = useWords()
 
 const status = ref<ViolationStatus | ''>('pending')
 const cameraId = ref<number | ''>('')
-const q = useAsync(() => api.violations({ status: status.value || undefined, camera_id: cameraId.value || undefined }))
+// Nothing is hidden by default: every flagged violation is listed (newest first), whatever its status;
+// the date range only narrows it down. `limit` grows with "show more".
+const dayFrom = ref('')
+const dayTo = ref('')
+const limit = ref(200)
+const range = computed(() => ({
+  from: dayFrom.value ? dayStart(dayFrom.value) : undefined,
+  to: dayTo.value ? dayStart(dayTo.value) + 86400 : undefined,
+}))
+const q = useAsync(() => api.violations({
+  status: status.value || undefined, camera_id: cameraId.value || undefined, ...range.value, limit: limit.value,
+}))
 const settings = useAsync(() => api.settings())
-watch([status, cameraId], () => void q.run())
+watch([status, cameraId, dayFrom, dayTo], () => {
+  limit.value = 200
+  void q.run()
+})
+watch(limit, () => void q.run())
+const total = computed(() => q.data.value?.total ?? 0)
 watch(() => live.violationTick, () => void q.run())
 
 const items = computed(() => q.data.value?.items ?? [])
@@ -150,7 +166,7 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
   { key: 'pending', label: 'enum.vstatus.pending' },
   { key: 'confirmed', label: 'enum.vstatus.confirmed' },
   { key: 'rejected', label: 'enum.vstatus.rejected' },
-  { key: '', label: 'common.all' },
+  { key: '', label: 'yl.history_tab' },
 ]
 const shot = (v: Violation) => v.snapshot_ids[1] ?? v.snapshot_ids[0]
 </script>
@@ -159,7 +175,7 @@ const shot = (v: Violation) => v.snapshot_ids[1] ?? v.snapshot_ids[0]
   <div class="page vq">
     <div class="page-head">
       <h1>{{ t('yl.title') }}</h1>
-      <a class="btn btn-s" :href="api.violationsExportUrl({ status: status || undefined }, s.lang)" target="_blank" rel="noopener">
+      <a class="btn btn-s" :href="api.violationsExportUrl({ status: status || undefined, camera_id: cameraId || undefined, ...range }, s.lang)" target="_blank" rel="noopener">
         <Icon name="download" :size="14" />{{ t('common.export_csv') }}
       </a>
     </div>
@@ -168,13 +184,17 @@ const shot = (v: Violation) => v.snapshot_ids[1] ?? v.snapshot_ids[0]
       <section class="listcol">
         <div class="tabs" role="tablist">
           <button v-for="tb in tabs" :key="tb.key" type="button" role="tab" :aria-selected="status === tb.key" @click="status = tb.key">
-            {{ t(tb.label) }}<span v-if="tb.key === 'pending'" class="num muted cnt">{{ live.pending.length }}</span>
+            {{ t(tb.label) }}<span v-if="tb.key === 'pending'" class="num muted cnt">{{ live.pendingTotal || live.pending.length }}</span>
           </button>
         </div>
         <select v-model="cameraId" class="select" :aria-label="t('common.camera')">
           <option value="">{{ t('common.all_cameras') }}</option>
           <option v-for="c in live.cameras.filter((x) => x.modules.includes('yellow_line'))" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
+        <div class="range">
+          <label class="small"><span class="muted">{{ t('yl.date_from') }}</span> <input v-model="dayFrom" class="input" type="date" :max="dayTo || undefined" /></label>
+          <label class="small"><span class="muted">{{ t('yl.date_to') }}</span> <input v-model="dayTo" class="input" type="date" :min="dayFrom || undefined" /></label>
+        </div>
         <StateBlock
           :loading="q.loading.value && !q.data.value"
           :error="q.error.value"
@@ -195,6 +215,10 @@ const shot = (v: Violation) => v.snapshot_ids[1] ?? v.snapshot_ids[0]
               </button>
             </li>
           </ul>
+          <div v-if="total" class="more small muted">
+            <span class="num">{{ t('yl.shown_of', { n: items.length, total }) }}</span>
+            <button v-if="items.length < total" type="button" class="btn btn-s" @click="limit += 200">{{ t('yl.show_more') }}</button>
+          </div>
         </StateBlock>
       </section>
 
@@ -300,6 +324,26 @@ const shot = (v: Violation) => v.snapshot_ids[1] ?? v.snapshot_ids[0]
 }
 .cnt {
   margin-left: 5px;
+}
+.range {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.range label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.range .input {
+  width: auto;
+}
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 2px 0;
 }
 .vlist {
   list-style: none;

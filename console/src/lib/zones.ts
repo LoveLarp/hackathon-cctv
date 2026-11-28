@@ -17,44 +17,34 @@ export function centroid(poly: Pt[]): Pt {
 }
 
 /**
- * The 1.17 zigzag, drawn inside the zone along its kerb edge. For the four-point zones the kerb is
- * the edge from the 4th to the 3rd point; for any other shape, the longest edge.
+ * The 1.17 outline: the polygon's own border drawn as a zigzag, edge by edge, closed. Tooth size follows the
+ * zone size (frame px) so near and far zones read alike; corners stay on the true vertices.
  */
-export function zigzagPath(poly: Pt[], teeth = 10): string {
-  if (poly.length < 3) return ''
-  let a: Pt
-  let b: Pt
-  if (poly.length === 4) {
-    a = poly[3]
-    b = poly[2]
-  } else {
-    let best = 0
-    a = poly[0]
-    b = poly[1]
-    for (let i = 0; i < poly.length; i++) {
-      const p = poly[i]
-      const q = poly[(i + 1) % poly.length]
-      const d = Math.hypot(q[0] - p[0], q[1] - p[1])
-      if (d > best) {
-        best = d
-        a = p
-        b = q
-      }
-    }
-  }
-  const c = centroid(poly)
-  const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
-  const off: Pt = [(c[0] - mid[0]) * 0.7, (c[1] - mid[1]) * 0.7]
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const n = Math.max(4, Math.round(teeth * Math.min(2, len / 400))) * 2
+export function zigzagPath(poly: Pt[], step = 0): string {
+  if (poly.length < 2) return ''
+  const n = poly.length
+  const edges = poly.map((p, i) => [p, poly[(i + 1) % n]] as [Pt, Pt]).slice(0, n > 2 ? n : 1)
+  const lens = edges.map(([p, q]) => Math.hypot(q[0] - p[0], q[1] - p[1]))
+  const short = Math.min(...lens.filter((l) => l > 1))
+  const st = step || Math.max(8, Math.min(28, short / 4))
+  const amp = st * 0.45
   let d = ''
-  for (let i = 0; i <= n; i++) {
-    const t = i / n
-    const x = a[0] + (b[0] - a[0]) * t + (i % 2 ? off[0] : 0)
-    const y = a[1] + (b[1] - a[1]) * t + (i % 2 ? off[1] : 0)
-    d += `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
-  }
-  return d
+  edges.forEach(([p, q], k) => {
+    const L = lens[k]
+    if (L < 1) return
+    const ux = (q[0] - p[0]) / L
+    const uy = (q[1] - p[1]) / L
+    const m = Math.max(2, Math.round(L / st))
+    for (let i = 0; i <= m; i++) {
+      if (k > 0 && i === 0) continue
+      const t = (L * i) / m
+      const off = i === 0 || i === m ? 0 : i % 2 ? amp : -amp
+      const x = p[0] + ux * t - uy * off
+      const y = p[1] + uy * t + ux * off
+      d += `${d ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`
+    }
+  })
+  return n > 2 ? d + 'Z' : d
 }
 
 /** Arrow head for a gate line, pointing to its "in" side. */

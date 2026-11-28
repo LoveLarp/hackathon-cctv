@@ -656,8 +656,14 @@ class Runtime:
 
     def prune(self, older_than_days: float) -> int:
         cut = time.time() - older_than_days * 86400
+        # photos that evidence a violation are never pruned (the violation stays in the history)
+        keep: set[int] = set()
+        for name, m in list(self.modules.items()):
+            fn = getattr(m, "protected_snapshot_ids", None)
+            if callable(fn):
+                keep |= set(fn())
         with Session(self.ctx.db) as s:
-            rows = s.exec(select(SnapshotRow).where(SnapshotRow.ts < cut)).all()
+            rows = [r for r in s.exec(select(SnapshotRow).where(SnapshotRow.ts < cut)).all() if r.id not in keep]
             for r in rows:
                 for p in (r.frame_path, r.car_path, r.plate_path):
                     if p:

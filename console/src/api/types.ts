@@ -210,6 +210,8 @@ export interface ViolationQuery {
   camera_id?: number
   from?: number
   to?: number
+  limit?: number
+  offset?: number
 }
 
 export interface YlStats {

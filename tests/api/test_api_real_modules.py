@@ -80,3 +80,27 @@ def test_real_modules_on_live_fake_engine(real):
     types = {e["type"] for e in api.get("/api/events", params={"limit": 200}).json()["items"]}
     assert {"space_occupied", "session_open", "session_close"} <= types
     assert all("plate" not in e for e in api.get("/api/events", params={"limit": 20}).json()["items"])
+
+
+def test_prune_keeps_snapshots_of_violations(real):
+    """Retention / manual prune delete old photos, but never those that evidence a violation."""
+    import json
+    import time
+    from sqlmodel import Session
+    from api.models import SnapshotRow
+    from modules.yellow_line.models import YLViolation
+    api = real
+    old = time.time() - 40 * 86400
+    with Session(api.ctx.db) as s:
+        rows = [SnapshotRow(camera_id=1, ts=old + i, reason="violation", module="yellow_line") for i in range(3)]
+        for r in rows:
+            s.add(r)
+        s.commit()
+        ids = [r.id for r in rows]
+        s.add(YLViolation(camera_id=1, zone_id=1, zone_kind="yellow_1_4", track_id=1, started_ts=old, flagged_ts=old + 60,
+                          snapshot_ids_json=json.dumps(ids[:1]), end_snapshot_id=ids[1], status="confirmed"))
+        s.commit()
+    assert api.post("/api/history/prune", json={"older_than_days": 14}).json() == {"deleted": 1}
+    with Session(api.ctx.db) as s:
+        left = {r.id for r in s.exec(__import__("sqlmodel").select(SnapshotRow)).all()}
+    assert left == set(ids[:2])

@@ -31,6 +31,7 @@ export const useLive = defineStore('live', () => {
   const sessions = shallowRef<Record<number, SessionDTO>>({})
   const events = shallowRef<EventDTO[]>([])
   const pending = ref<Violation[]>([])
+  const pendingTotal = ref(0)
   const pendingError = ref<string | null>(null)
   const pendingLoading = ref(false)
   const violationTick = ref(0)
@@ -111,6 +112,11 @@ export const useLive = defineStore('live', () => {
       /* the next health message corrects it */
     }
   }
+  let pendingTimer: number | undefined
+  function loadPendingSoon(): void {
+    window.clearTimeout(pendingTimer)
+    pendingTimer = window.setTimeout(() => void loadPending(), 800)
+  }
   // camera_online / camera_offline come in bursts for a flapping camera: coalesce them into one refresh
   let refreshTimer: number | undefined
   function refreshCamerasSoon(): void {
@@ -131,7 +137,9 @@ export const useLive = defineStore('live', () => {
     pendingLoading.value = true
     pendingError.value = null
     try {
-      pending.value = (await api.violations({ status: 'pending' })).items
+      const page = await api.violations({ status: 'pending', limit: 1000 })
+      pending.value = page.items
+      pendingTotal.value = page.total
     } catch (e) {
       pendingError.value = errorText(e)
     } finally {
@@ -179,6 +187,7 @@ export const useLive = defineStore('live', () => {
       wasOpen = true
     }))
     offs.push(() => window.clearTimeout(refreshTimer))
+    offs.push(() => window.clearTimeout(pendingTimer))
     offs.push(s.on('tracks', (m) => (tracks[m.camera_id] = m.tracks)))
     offs.push(s.on('yl_timers', (m) => setTimers(m.camera_id, m.items)))
     offs.push(s.on('camera_health', (m) => setHealth(m.camera_id, m.health)))
@@ -192,6 +201,9 @@ export const useLive = defineStore('live', () => {
       if (e.type === 'violation_candidate') {
         violationTick.value++
         void loadPending()
+      } else if (e.type === 'zone_exit' && e.module === 'yellow_line') {
+        // the car left: the undecided violation stays in the queue, now with its "left at" time
+        loadPendingSoon()
       }
       if (e.type === 'camera_offline' || e.type === 'camera_online') refreshCamerasSoon()
     }))
@@ -249,7 +261,7 @@ export const useLive = defineStore('live', () => {
   }
 
   return {
-    cameras, groups, loading, error, loaded, zones, tracks, timers, sessions, events, pending, pendingError,
+    cameras, groups, loading, error, loaded, zones, tracks, timers, sessions, events, pending, pendingTotal, pendingError,
     pendingLoading, violationTick, socketStatus, byId, openSessions, recentClosed, allTimers,
     camTracks, camTimers, camSessions, camZones,
     zoneById, loadCameras, loadZones, loadPending, start, stop,

@@ -15,7 +15,14 @@ const { t } = useI18n()
 const { zoneCode, duration, describe } = useWords()
 const now = ref(Date.now() / 1000)
 const tick = window.setInterval(() => (now.value = Date.now() / 1000), 1000)
-onBeforeUnmount(() => window.clearInterval(tick))
+// ended_ts of a still-standing car arrives with the next reload: keep the list fresh without waiting for an event
+const refresh = window.setInterval(() => {
+  if (live.pending.some((v) => !v.ended_ts)) void live.loadPending()
+}, 20000)
+onBeforeUnmount(() => {
+  window.clearInterval(tick)
+  window.clearInterval(refresh)
+})
 
 const queue = computed(() => live.pending.filter((v) => !props.cameraId || v.camera_id === props.cameraId))
 const stood = (v: { started_ts: number; ended_ts: number | null; duration_s: number }) =>
@@ -25,7 +32,7 @@ const stood = (v: { started_ts: number; ended_ts: number | null; duration_s: num
 <template>
   <section class="yl">
     <header class="sec-head">
-      <h3>{{ t('yl.queue') }} <span v-if="queue.length" class="num n">{{ queue.length }}</span></h3>
+      <h3>{{ t('yl.queue') }} <span v-if="queue.length" class="num n">{{ live.pendingTotal || queue.length }}</span></h3>
       <RouterLink v-if="queue.length" to="/yellow-line" class="small" :title="t('yl.open_queue')">{{ t('yl.see_all') }}</RouterLink>
     </header>
     <StateBlock
@@ -38,13 +45,13 @@ const stood = (v: { started_ts: number; ended_ts: number | null; duration_s: num
       @retry="live.loadPending()"
     >
       <ul class="queue">
-        <li v-for="v in queue.slice(0, 12)" :key="v.id">
+        <li v-for="v in queue" :key="v.id">
           <RouterLink :to="{ path: '/yellow-line', query: { id: v.id } }" class="qrow">
             <img :src="api.photoUrl(v.snapshot_ids[1] ?? v.snapshot_ids[0], 'car')" alt="" class="thumb" loading="lazy" />
             <span class="qmain">
               <span class="big num">{{ duration(stood(v)) }}</span>
               <span class="small"><b class="num">{{ zoneCode(v.zone_kind) }}</b> · {{ live.byId.get(v.camera_id)?.name }}</span>
-              <span class="small muted">{{ describe(v) }} · <span class="num">{{ formatTime(v.flagged_ts) }}</span><template v-if="!v.ended_ts"> · {{ t('yl.still_there') }}</template></span>
+              <span class="small muted">{{ describe(v) }} · <span class="num">{{ formatTime(v.flagged_ts) }}</span><template v-if="!v.ended_ts"> · {{ t('yl.still_there') }}</template><template v-else> · {{ t('yl.left_at', { t: formatTime(v.ended_ts) }) }}</template></span>
             </span>
           </RouterLink>
         </li>

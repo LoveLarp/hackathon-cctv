@@ -86,6 +86,13 @@ function zoneName(label: string, kind: string): string {
               :show-yellow="s.showYellow"
               :show-parking="s.showParking"
             />
+            <div v-if="showZones && s.showYellow && zones.some((z) => z.kind.startsWith('yellow_'))" class="yl-legend small" :aria-label="t('cameras.legend_title')">
+              <span v-for="k in (['yellow_1_4', 'yellow_1_10', 'yellow_1_17'] as const)" :key="k" class="yl-item" :title="t(`violations.rule_${k}`)">
+                <ZoneSwatch :kind="k" /><b class="num">{{ zoneCode(k) }}</b><span class="muted">{{ t(`cameras.legend_${k.slice(7)}`) }}</span>
+              </span>
+              <span class="yl-item"><i class="yl-dot count" />{{ t('cameras.legend_count') }}</span>
+              <span class="yl-item"><i class="yl-dot due" />{{ t('cameras.legend_due') }}</span>
+            </div>
             <p v-if="cam.health.error" class="err-text">{{ cam.health.error }}</p>
 
             <section v-if="hasPk" class="section">
@@ -164,6 +171,30 @@ function zoneName(label: string, kind: string): string {
 </template>
 
 <style scoped>
+.yl-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  align-items: center;
+}
+.yl-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.yl-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px rgb(var(--zone-halo-rgb) / 0.6);
+}
+.yl-dot.count {
+  background: var(--zone-count);
+}
+.yl-dot.due {
+  background: var(--zone-due);
+}
 .title {
   margin-right: auto;
 }

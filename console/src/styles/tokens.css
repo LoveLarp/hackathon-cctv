@@ -40,6 +40,15 @@
   /* road markings (drawn on video, swatches) */
   --marking: #f2c200;
   --marking-rgb: 242 194 0;
+  /* yellow zones on video (frames are dark in both themes, so one set serves both):
+     strong yellow over a dark halo; orange while a car is counting, red while a violation is active */
+  --zone-yellow: #ffd21a;
+  --zone-yellow-rgb: 255 210 26;
+  --zone-count: #ff8a1f;
+  --zone-count-rgb: 255 138 31;
+  --zone-due: #ff3b30;
+  --zone-due-rgb: 255 59 48;
+  --zone-halo-rgb: 20 18 12;
 
   /* state */
   --ok: #2d7549;

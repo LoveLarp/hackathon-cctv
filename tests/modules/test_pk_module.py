@@ -128,7 +128,7 @@ def test_two_spaces_one_car_each(services):
 def test_session_has_no_category_until_an_operator_sets_one(services):
     m = make_module(services)
     park(m, 0, 12)
-    assert sessions(m)[0].category is None and "plate" not in m.live_state(None)["items"][0]
+    assert sessions(m)[0].category is None and m.live_state(None)["items"][0]["plate"] is None
 
 
 def test_set_category_changes_the_tariff_multiplier(services):

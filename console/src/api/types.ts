@@ -174,6 +174,7 @@ export type Category =
 
 export type SessionState = 'grace' | 'billable' | 'closed'
 export interface SessionDTO {
+  plate?: string | null
   id: number
   cls: VehicleClass
   body: BodyType

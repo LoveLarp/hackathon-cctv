@@ -9,13 +9,14 @@ export function useWords() {
     return te(key) ? t(key) : value
   }
   /** How an operator names a car without a plate: "серый седан", "белый автобус". */
-  const describe = (x: { cls?: string | null; body?: string | null; colour?: string | null }): string => {
+  const describe = (x: { cls?: string | null; body?: string | null; colour?: string | null; plate?: string | null }): string => {
     const colour = x.colour && x.colour !== 'unknown' ? en('colour', x.colour) : ''
     const kind = x.body && x.body !== 'unknown' && x.cls !== 'bus' && x.cls !== 'truck' && x.cls !== 'motorcycle'
       ? en('body', x.body)
       : x.cls ? en('cls', x.cls).toLocaleLowerCase() : ''
     const out = [colour, kind].filter(Boolean).join(' ')
-    return out ? out.charAt(0).toLocaleUpperCase() + out.slice(1) : t('car.unknown')
+    const name = out ? out.charAt(0).toLocaleUpperCase() + out.slice(1) : t('car.unknown')
+    return x.plate && x.plate !== 'NA' ? `${name} · ${x.plate}` : name
   }
   /** Plain durations: "10 с", "6 мин", "1 ч 5 мин". Seconds only under a minute. */
   const duration = (s: number): string => {

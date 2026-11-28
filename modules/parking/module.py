@@ -241,6 +241,7 @@ class ParkingModule:
         return {
             "id": r.id, "cls": r.vehicle_cls,
             "body": r.body, "colour": r.colour, "space_zone_id": r.space_zone_id,
+            "plate": r.plate if r.plate and r.plate != "NA" else None,
             "space_label": r.space_label, "camera_id": r.camera_id, "entry_ts": r.entry_ts,
             "exit_ts": r.exit_ts, "duration_s": round(max(0.0, end - r.entry_ts), 1),
             "state": tariff_engine.state(self._tariff, r.entry_ts, end, closed),
@@ -365,6 +366,7 @@ class ParkingModule:
                 if occupant.last_ts == ts and sp.session_id is not None:
                     self._note_look(sp, occupant)
                     self._save_look(sp, occupant)
+                    self._save_plate(sp, occupant)
                 continue
             # the occupant is gone. Another car that parks here is a new session: close this one now
             other = [t for t in here if t.stationary_since is not None and not self._ignored(sp, t)]
@@ -507,6 +509,19 @@ class ParkingModule:
                 s.add(r)
                 s.commit()
         sp.ref_saved = True
+
+    def _save_plate(self, sp: _Space, t: Track) -> None:
+        """Keep the most confident plate read of the car standing in the space on its session."""
+        p = getattr(t, "plate", None)
+        if p is None or not p.text or p.text == "NA" or sp.session_id is None:
+            return
+        with Session(self.engine) as s:
+            r = s.get(PKSession, sp.session_id)
+            if r is not None and r.exit_ts is None and not r.plate_manual and \
+                    (r.plate in (None, "", "NA") or float(p.conf) > (r.plate_conf or 0.0)):
+                r.plate, r.plate_conf = p.text, float(p.conf)
+                s.add(r)
+                s.commit()
 
     def _free(self, update: TrackUpdate, z: Zone, sp: _Space, ts: float) -> None:
         cam = update.frame.camera_id

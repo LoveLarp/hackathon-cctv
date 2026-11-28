@@ -16,7 +16,7 @@ T0 = datetime(2026, 11, 26, 10, 0, tzinfo=ALM).timestamp()
 
 DTO_KEYS = {"id", "cls", "body", "colour", "space_zone_id", "space_label", "camera_id",
             "entry_ts", "exit_ts", "duration_s", "state", "category", "amount_kzt", "entry_snapshot_id",
-            "exit_snapshot_id", "space_snapshot_id", "track_id", "closed_by"}
+            "exit_snapshot_id", "space_snapshot_id", "track_id", "closed_by", "plate"}
 
 
 @pytest.fixture
@@ -42,7 +42,7 @@ def test_sessions_list_shape_and_filters(ctx):
     items = r.json()
     assert isinstance(items, list) and len(items) == 2
     assert set(items[0]) == DTO_KEYS
-    assert items[0]["state"] == "billable" and "plate" not in items[0] and "global_id" not in items[0]
+    assert items[0]["state"] == "billable" and "global_id" not in items[0]
     assert items[1]["state"] == "closed" and items[1]["amount_kzt"] == 204
     assert [s["state"] for s in c.get("/api/parking/sessions", params={"state": "closed"}).json()] == ["closed"]
     assert len(c.get("/api/parking/sessions", params={"state": "billable"}).json()) == 1

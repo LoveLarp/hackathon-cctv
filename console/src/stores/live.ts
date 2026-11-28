@@ -28,14 +28,6 @@ export const useLive = defineStore('live', () => {
   const tracks = shallowReactive<Record<number, TrackDTO[]>>({})
   const sessions = shallowRef<Record<number, SessionDTO>>({})
   const events = shallowRef<EventDTO[]>([])
-  const plateReads = ref<{ plate: string; confidence: number; camera_id: number; track_id: number; ts: number }[]>([])
-  watch(() => Object.values(tracks).flat(), (items) => {
-    const next = new Map(plateReads.value.map(r => [`${r.camera_id}:${r.track_id}`, r]))
-    for (const tr of items) if (tr.plate && tr.plate !== 'NA') {
-      next.set(`${tr.camera_id}:${tr.track_id}`, { plate: tr.plate, confidence: tr.plate_conf ?? 0, camera_id: tr.camera_id, track_id: tr.track_id, ts: Date.now() / 1000 })
-    }
-    plateReads.value = [...next.values()].sort((a, b) => b.ts - a.ts).slice(0, 200)
-  })
   const socketStatus = ref<SocketStatus>('closed')
   let socket: LiveSocket | null = null
   const offs: (() => void)[] = []
@@ -204,12 +196,11 @@ export const useLive = defineStore('live', () => {
     socket?.close()
     socket = null
     socketStatus.value = 'closed'
-    plateReads.value = []
     for (const id of Object.keys(tracks)) delete tracks[Number(id)]
   }
 
   return {
-    cameras, groups, loading, error, loaded, zones, tracks, sessions, events, plateReads,
+    cameras, groups, loading, error, loaded, zones, tracks, sessions, events,
     socketStatus, byId, openSessions, recentClosed,
     camTracks, camSessions, camZones,
     zoneById, loadCameras, loadZones, start, stop,

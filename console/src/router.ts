@@ -14,7 +14,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/parking/sessions', name: 'sessions', component: () => import('./views/SessionsView.vue') },
   { path: '/parking/tariff', name: 'tariff', component: () => import('./views/TariffView.vue') },
   { path: '/parking/revenue', name: 'revenue', component: () => import('./views/RevenueView.vue') },
-  { path: '/plates', name: 'plates', component: () => import('./views/PlatesView.vue') },
   { path: '/history', name: 'history', component: () => import('./views/HistoryView.vue') },
   { path: '/testing', name: 'testing', component: () => import('./views/TestingView.vue') },
   { path: '/alerts', name: 'alerts', component: () => import('./views/AlertsView.vue') },

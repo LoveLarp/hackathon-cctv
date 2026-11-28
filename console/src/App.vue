@@ -28,7 +28,6 @@ const nav = computed<{ title: string; items: NavItem[] }[]>(() => {
   const groups: { title: string; items: NavItem[] }[] = [
     { title: 'nav.g_live', items: [
       { to: '/', label: 'nav.wall', icon: 'wall', exact: true },
-      { to: '/plates', label: 'dash.plates', icon: 'plate' },
       { to: '/cameras', label: 'nav.cameras', icon: 'cameras' },
     ] },
   ]

@@ -9,7 +9,7 @@ camera ──► Source (rtsp/mjpeg/snapshot/usb/file) ──► CameraManager i
                                                          │
                  WorkerPool ──► CameraPipeline: ROI crop ─► Detector (YOLO11n) ─► ByteTrack
                                                  ─► attributes (colour, CLIP body) ─► TrackUpdate ─► on_update callback
-   (licence plates are not analysed; SceneGuard freezes tracks while a PTZ view has moved)
+   (SceneGuard freezes tracks while a PTZ view has moved; sampled local plate OCR follows tracking)
 ```
 
 Models live in `MODELS_DIR` (default `/home/aibar/hackathon/models`, shared and git-ignored).
@@ -123,3 +123,16 @@ YOLO11n INT8 OpenVINO: ~150 ms at 416, ~335 ms at 640 per frame (FP16: 240 / 580
 Two workers on this box are slower (2 streams halve the threads per request). With plates + CLIP on,
 2 live RTSP cameras ran at ~0.7-1 fps each, the motion gate keeping the static one near 1 fps. That box does ~6-7 detector frames/s in total, shared by all cameras; plates (~0.3-0.6 s
 per read) and CLIP (~0.5 s per track, once) come on top. A modern 4-core laptop CPU is ~5-8x faster.
+
+
+### Number plate recognition
+
+Live cameras read one vehicle crop every three processed frames using the local fast-alpr
+ONNX models in `$MODELS_DIR/alpr`. Reads below 75% OCR confidence are discarded. Each
+track retains its strongest read, and reacquired tracks are checked again. Set
+`ENABLE_PLATES=0` before starting the backend to prioritize camera throughput.
+Missing models disable plate reading with a log message; camera processing never downloads models.
+
+The dashboard and `/plates` show the last 200 recognized tracks received during the current
+browser session, with camera links, OCR confidence, search and CSV export. This list is
+not a persistent plate archive. Mock mode uses labeled simulated plate reads.

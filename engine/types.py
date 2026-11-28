@@ -79,7 +79,7 @@ class Track:
     last_ts: float
     speed_px_s: float            # smoothed centroid speed
     stationary_since: float | None   # ts when it became stationary, None if moving
-    plate: PlateRead | None = None   # unused: plates are not analysed; always None
+    plate: PlateRead | None = None
     attrs: VehicleAttrs | None = None
     global_id: str | None = None     # unused (cross-camera linking was plate-based and is gone); always None
 

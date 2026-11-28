@@ -340,6 +340,7 @@ function live(cid: number): boolean {
 function trackDTO(cid: number, c: SimCar): TrackDTO {
   return {
     camera_id: cid, track_id: c.track_id, bbox: c.bbox, cls: c.car.cls, body: c.car.body, colour: c.car.colour,
+    plate: c.car.key, plate_conf: 0.94,
     speed: Math.abs(c.vx), stationary_s: c.stationary_s, zone_ids: c.zoneId ? [c.zoneId] : [],
   }
 }
@@ -607,6 +608,12 @@ function jobEventsFor(j: MockJob): TestEvent[] {
 
 export const mockApi: Api = {
   mocked: true,
+  // The in-browser demo contains simulated data and opens without credentials.
+  localLogin: () => delay(() => {
+    const user = users.find(u => u.role === 'admin') ?? users[0]
+    if (!user) throw new ApiError(401, 'no demo user')
+    return { token: `mock-${user.id}-${Date.now()}`, user }
+  }, false),
 
   setupStatus: () => delay(() => ({ needs_setup: needsSetup }), false),
   setup: (b) => delay(() => {

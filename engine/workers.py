@@ -164,7 +164,8 @@ class Engine:
                     pipe = self._pipes[cid] = CameraPipeline(
                         cid, self.detector,
                         options=PipelineOptions(infer_size=int(cfg.get("infer_size") or 640), roi=self.roi,
-                                                attributes=self.attributes))
+                                                attributes=self.attributes,
+                                                plates=os.environ.get("ENABLE_PLATES", "1") != "0"))
                 else:
                     pipe.opts.infer_size = int(cfg.get("infer_size") or 640)
 

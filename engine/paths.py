@@ -7,7 +7,8 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 # Models live outside the repo so every worktree and the main checkout share one copy.
-MODELS_DIR = Path(os.environ.get("MODELS_DIR", "/home/aibar/hackathon/models"))
+# models ship with the repo (models/); MODELS_DIR overrides
+MODELS_DIR = Path(os.environ.get("MODELS_DIR", str(REPO_ROOT / "models")))
 DATA_DIR = Path(os.environ.get("DATA_DIR", str(REPO_ROOT / "data")))
 SNAPSHOT_DIR = Path(os.environ.get("SNAPSHOT_DIR", str(DATA_DIR / "snapshots")))
 SAMPLES_DIR = REPO_ROOT / "tools" / "samples"

@@ -7,8 +7,8 @@ dependencies = [
   "python-multipart>=0.0.9", "websockets>=12",
   "numpy>=1.26,<2.3", "opencv-python-headless>=4.10", "av>=12",
   "onnxruntime>=1.19", "openvino>=2024.4",
-  "supervision>=0.24", "fast-alpr>=0.1", "open_clip_torch>=2.26",
-  "rapidfuzz>=3.9", "reportlab>=4.2", "openpyxl>=3.1", "paho-mqtt>=2.1", "psutil>=6", "requests>=2.32", "trackers",
+  "supervision>=0.24",
+  "reportlab>=4.2", "paho-mqtt>=2.1", "psutil>=6", "requests>=2.32", "trackers",
 ]
 
 [project.optional-dependencies]

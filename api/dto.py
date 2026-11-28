@@ -89,6 +89,8 @@ def track_dto(t: Track, zindex: ZoneIndex | None, now: float | None = None) -> d
     attrs = t.attrs
     return {"camera_id": t.camera_id, "track_id": t.track_id, "bbox": [round(float(v), 1) for v in t.bbox],
             "cls": _val(t.cls),
+            "plate": t.plate.text if t.plate else None,
+            "plate_conf": round(t.plate.conf, 3) if t.plate else None,
             "body": _val(attrs.body) if attrs else "unknown", "colour": _val(attrs.colour) if attrs else "unknown",
             "speed": round(float(t.speed_px_s), 1),
             "stationary_s": round(max(0.0, now - t.stationary_since), 1) if t.stationary_since is not None else 0.0,

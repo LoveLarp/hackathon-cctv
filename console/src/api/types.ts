@@ -100,6 +100,8 @@ export type Colour =
   | 'yellow' | 'brown' | 'beige' | 'orange' | 'unknown'
 
 export interface TrackDTO {
+  plate?: string | null
+  plate_conf?: number | null
   camera_id: number
   track_id: number
   bbox: [number, number, number, number]

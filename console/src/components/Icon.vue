@@ -3,6 +3,7 @@
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
 
 const paths: Record<string, string> = {
+  plate: 'M2 5h16v10H2zM5 8v4M8 8h3M8 10h3M14 8v4',
   wall: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z',
   camera: 'M2.5 6.5h11v8h-11zM13.5 9l4-2.5v8l-4-2.5',
   yellow: 'M2 15.5h16M2 11.5l3-3 3 3 3-3 3 3 3-3',

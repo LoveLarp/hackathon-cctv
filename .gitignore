@@ -2,11 +2,11 @@
 __pycache__/
 *.pyc
 node_modules
-console/dist/
 data/
 *.mp4
 !tools/samples/*.mp4
 .claude/worktrees/
-models/
+models/*.pt
+models/alpr/
 auto.crt
 auto.key

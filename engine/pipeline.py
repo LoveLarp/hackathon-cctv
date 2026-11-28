@@ -1,7 +1,7 @@
 """Per-camera processing chain shared by live cameras and the testing runner:
 
     scene guard → ROI crop → detector → boundary mask → ByteTrack → attributes (colour re-sampled) → TrackUpdate
-    (licence plates are not analysed)
+    → local plate detection and OCR (sampled)
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ class PipelineOptions:
     boundary: bool = True            # drop detections whose anchor is outside the `boundary` zone(s)
     boundary_tol_frac: float = 0.025  # anchor may sit this far (fraction of the long side) outside the edge
     boundary_pad_frac: float = 0.05  # ROI padding around the boundary (box tops stick out above the anchor)
-    plates: bool = False             # licence plates are not analysed any more; kept for old callers
+    plates: bool = False              # local models only; disable for throughput benchmarks
     plate_every_k: int = 3
     scene_guard: bool = True         # freeze tracking while the camera view has moved (PTZ turned)
     boundary_keep_frac: float = 3.0  # an already tracked car may sit this many times the tolerance outside
@@ -98,8 +98,6 @@ class CameraPipeline:
     def __init__(self, camera_id: int, detector: Detector | None = None, linker=None,
                  options: PipelineOptions | None = None, plate_reader=None,
                  motion: MotionParams | None = None):
-        # `linker` and `plate_reader` are accepted for old callers and ignored: plates (and the
-        # plate-based cross-camera linking) are no longer part of the engine
         self.camera_id = camera_id
         self.opts = options or PipelineOptions()
         self.detector = detector or Detector.shared()
@@ -108,6 +106,9 @@ class CameraPipeline:
         self._zones_key = None
         self._frozen: TrackUpdate | None = None
         self.attrs = AttributeManager(sync=self.opts.clip_sync) if self.opts.attributes else None
+        self.plate_reader = plate_reader
+        self._plate_frame = 0
+        self._plate_cursor = 0
         self.last_roi = None
         self.timings: dict[str, float] = {}
 
@@ -153,6 +154,28 @@ class CameraPipeline:
         t1 = time.perf_counter()
         tracks, ended = self.tracker.update(frame, dets, clock_scale=self.opts.clock_scale)
         t2 = time.perf_counter()
+        for track in tracks:
+            if track.track_id in self.tracker.reacquired:
+                track.plate = None
+        self._plate_frame += 1
+        if self.opts.plates and self._plate_frame % max(1, self.opts.plate_every_k) == 0:
+            from engine.plates import PlateReader
+            reader = self.plate_reader or PlateReader.shared()
+            candidates = [t for t in tracks if t.last_ts == frame.ts and
+                          (t.plate is None or t.plate.conf < 0.92)]
+            # At most one vehicle per sampling interval, rotating so small crops cannot starve others.
+            if candidates:
+                track = candidates[self._plate_cursor % len(candidates)]
+                self._plate_cursor += 1
+                x1, y1, x2, y2 = map(int, track.bbox)
+                crop = img[max(0, y1):min(H, y2), max(0, x1):min(W, x2)]
+                if crop.shape[0] >= 32 and crop.shape[1] >= 64:
+                    try:
+                        read = reader.read(crop)
+                        if read and (track.plate is None or read.conf > track.plate.conf):
+                            track.plate = read
+                    except Exception:
+                        log.exception("Plate read failed on camera %s", self.camera_id)
         t3 = time.perf_counter()
         if self.attrs is not None:
             self.attrs.process(img, [t for t in tracks if t.last_ts == frame.ts])

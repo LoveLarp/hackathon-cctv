@@ -574,5 +574,30 @@
     "label": "Category",
     "none": "No category",
     "saved": "Category saved"
+  },
+  "dash": {
+    "console": "Camera operations",
+    "operations": "Operations",
+    "overview": "Overview",
+    "subtitle": "Cameras, parking and vehicle reads in one place.",
+    "connected": "Cameras online",
+    "camera_status": "{n} disconnected or inactive",
+    "vehicles": "Vehicles detected",
+    "in_frame": "In the latest camera frames",
+    "occupancy": "Parking occupancy",
+    "recognition": "Plate recognition",
+    "plates": "Number plates",
+    "search_plate": "Search number plate…",
+    "confidence": "confidence",
+    "no_match": "No matching plates",
+    "waiting_plate": "Waiting for a clear plate",
+    "plate_hint": "Plate reads appear when a vehicle is close enough to read.",
+    "session_reads": "Up to 200 tracks · this session",
+    "view_all": "View all",
+    "demo_plates": "Simulated plates · demo data",
+    "activity": "Recent activity",
+    "waiting_events": "Waiting for camera activity.",
+    "feeds": "Live feeds",
+    "plates_description": "Search recent plate reads, inspect the source camera, or export a CSV."
   }
 }

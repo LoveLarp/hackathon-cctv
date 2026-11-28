@@ -1,6 +1,6 @@
 """End-to-end check through the platform adapter: api.engine_adapter.RealEngine + a file camera.
 
-    /home/aibar/hackathon/.venv/bin/python tools/e2e_adapter.py [--video tools/samples/parking_lot_cctv.mp4]
+    /home/aibar/hackathon-cctv/.venv/bin/python tools/e2e_adapter.py [--video tools/samples/parking_lot_cctv.mp4]
         [--seconds 40] [--zones] [--out /tmp/e2e]
 
 Counts TrackUpdates, tracks, plates and descriptions per camera, prints health and worker stats,

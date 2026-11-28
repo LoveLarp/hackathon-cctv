@@ -198,3 +198,60 @@ class Detector:
         dets = decode_yolo(out, s, pad, self.conf if conf is None else conf, self.iou, offset, clip)
         self.last_ms = (time.perf_counter() - t0) * 1000
         return dets
+
+
+# ---------------------------------------------------------------- false-positive filters
+# Plausible box shapes (width / height) per class, and the smallest box worth tracking, as a fraction of
+# the frame. Trees, poles, lamp posts and road markings come out as very tall or very flat boxes.
+ASPECT_RANGE = {VehicleClass.car: (0.45, 4.5), VehicleClass.truck: (0.4, 5.0),
+                VehicleClass.bus: (0.4, 5.0), VehicleClass.motorcycle: (0.25, 3.0)}
+MIN_BOX_H_FRAC = 0.02
+MIN_BOX_W_FRAC = 0.015
+
+
+def plausible(det: Detection, frame_wh: tuple[int, int]) -> bool:
+    """Size and shape sanity for a vehicle box in a frame of `frame_wh` (width, height)."""
+    W, H = frame_wh
+    x1, y1, x2, y2 = det.bbox
+    w, h = x2 - x1, y2 - y1
+    if h < MIN_BOX_H_FRAC * H or w < MIN_BOX_W_FRAC * W:
+        return False
+    lo, hi = ASPECT_RANGE.get(det.cls, (0.3, 4.5))
+    return lo <= w / max(h, 1e-6) <= hi
+
+
+def merge_duplicates(dets: list[Detection], iou: float = 0.5, inside: float = 0.85,
+                     inside_area: float = 0.4, same_class_iou: float = 0.7) -> list[Detection]:
+    """One vehicle scored as two classes (car + truck, van + car) comes out as two overlapping boxes
+    whenever their IoU is below the NMS threshold. Keep the more confident box of every pair that
+    overlaps by `iou`, or where the smaller box lies `inside` within the larger and is at least
+    `inside_area` of its area. Two boxes of the SAME class need `same_class_iou` (NMS already took
+    care of the rest): two parked neighbours of one class legitimately overlap 0.4-0.67."""
+    if len(dets) < 2:
+        return dets
+    order = sorted(range(len(dets)), key=lambda i: -dets[i].conf)
+    kept: list[Detection] = []
+    for i in order:
+        a = dets[i]
+        ax1, ay1, ax2, ay2 = a.bbox
+        aa = max(1e-6, (ax2 - ax1) * (ay2 - ay1))
+        dup = False
+        for k in kept:
+            bx1, by1, bx2, by2 = k.bbox
+            ix, iy = min(ax2, bx2) - max(ax1, bx1), min(ay2, by2) - max(ay1, by1)
+            if ix <= 0 or iy <= 0:
+                continue
+            inter = ix * iy
+            ba = max(1e-6, (bx2 - bx1) * (by2 - by1))
+            r = inter / (aa + ba - inter)
+            if a.cls == k.cls:
+                if r >= same_class_iou:
+                    dup = True
+                    break
+                continue
+            if r >= iou or (inter / min(aa, ba) >= inside and min(aa, ba) / max(aa, ba) >= inside_area):
+                dup = True
+                break
+        if not dup:
+            kept.append(a)
+    return kept

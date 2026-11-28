@@ -52,7 +52,14 @@ class _Camera:
         self.config = dict(config)
         self.lock = threading.Condition()
         self.frame: Frame | None = None
-        self._jpeg: tuple[int, int, int, bytes] | None = None   # (seq, quality, width, bytes)
+        # JPEGs of the current frame by (quality, max_width): viewers at different tile sizes share
+        # them; the dict is replaced when a new frame arrives, so it never outgrows one frame
+        self._jpeg: tuple[int, dict[tuple[int, int], bytes]] | None = None
+        # Frame seq is monotonic per camera across reconnects. Every new Source counts from 1 again,
+        # and the scheduler / plate rationing / MJPEG streamers compare seq numbers, so a per-Source
+        # seq would blank a camera after every reconnect. Per camera (not global) so seq gaps still
+        # mean "frames of this camera that were skipped".
+        self._seq = 0
         self.state = "disabled" if not config.get("enabled", True) else "connecting"
         self.error: str | None = None
         self.fps = 0.0
@@ -140,6 +147,8 @@ class _Camera:
             self._set_state("disabled", None)
 
     def _store(self, f: Frame) -> None:
+        self._seq += 1
+        f.seq = self._seq
         with self.lock:
             self.frame = f
             self.height, self.width = f.image.shape[:2]
@@ -334,8 +343,8 @@ class CameraManager:
         if f is None:
             return None
         mw = int(max_width or 0)
-        if cached and cached[0] == f.seq and cached[1] == quality and cached[2] == mw:
-            return cached[3]
+        if cached and cached[0] == f.seq and (int(quality), mw) in cached[1]:
+            return cached[1][(int(quality), mw)]
         img = f.image
         if mw and img.shape[1] > mw:
             s = mw / img.shape[1]
@@ -345,7 +354,10 @@ class CameraManager:
             return None
         data = buf.tobytes()
         with cam.lock:
-            cam._jpeg = (f.seq, quality, mw, data)
+            if cam._jpeg is None or cam._jpeg[0] != f.seq:
+                cam._jpeg = (f.seq, {})
+            if len(cam._jpeg[1]) < 8:
+                cam._jpeg[1][(int(quality), mw)] = data
         return data
 
     def health(self, cam_id: int) -> dict | None:

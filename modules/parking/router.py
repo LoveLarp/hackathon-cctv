@@ -41,8 +41,12 @@ MAX_BUCKETS = 2000
 def build_router(mod) -> APIRouter:
     r = APIRouter(tags=["parking"])
 
-    def query_sessions(s: Session, state, from_, to, plate, limit) -> list[dict]:
+    def query_sessions(s: Session, state, from_, to, plate, limit, camera_id=None, space_zone_id=None) -> list[dict]:
         q = select(PKSession)
+        if camera_id is not None:
+            q = q.where(PKSession.camera_id == camera_id)
+        if space_zone_id is not None:
+            q = q.where(PKSession.space_zone_id == space_zone_id)
         if from_ is not None:
             q = q.where(PKSession.entry_ts >= from_)
         if to is not None:
@@ -66,9 +70,10 @@ def build_router(mod) -> APIRouter:
 
     @r.get("/sessions")
     def sessions(state: str | None = None, from_: float | None = Query(None, alias="from"),
-                 to: float | None = None, plate: str | None = None, limit: int = Query(1000, ge=1, le=10000)):
+                 to: float | None = None, plate: str | None = None, limit: int = Query(1000, ge=1, le=10000),
+                 camera_id: int | None = None, space_zone_id: int | None = None):
         with Session(mod.engine) as s:
-            return query_sessions(s, state, from_, to, plate, limit)
+            return query_sessions(s, state, from_, to, plate, limit, camera_id, space_zone_id)
 
     @r.get("/sessions/export.csv")
     def export_csv(state: str | None = None, from_: float | None = Query(None, alias="from"),

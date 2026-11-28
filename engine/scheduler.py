@@ -152,6 +152,10 @@ class Scheduler:
             if c.busy:
                 continue
             f = self.get_frame(c.cam_id)
+            if f is not None and f.seq < c.last_seq:
+                # seq went backwards: the camera's source was rebuilt and counts from 1 again
+                c.last_seq = 0
+                c.checked_seq = 0
             if f is None or f.seq <= c.last_seq:
                 continue
             if f.seq != c.checked_seq and self.motion_gate:

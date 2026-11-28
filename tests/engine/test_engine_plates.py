@@ -88,3 +88,64 @@ def test_plate_manager_every_k_and_lock():
     assert r.calls == 3
     pm.forget([1, 2])
     assert not pm.voters
+
+
+class _ScriptReader:
+    def __init__(self, texts):
+        self.texts = list(texts)
+        self.calls = []
+
+    def read(self, crop):
+        self.calls.append(crop.shape)
+        text = self.texts.pop(0) if self.texts else "NA"
+        return PlateRead(text, 0.9, text != NA_PLATE)
+
+
+def test_reverify_restarts_the_vote_and_keeps_the_old_plate_until_a_new_read():
+    r = _ScriptReader(["123ABC02"] * 3 + ["NA", "777XYZ02"])
+    pm = PlateManager(reader=r, every_k=1)
+    img = np.zeros((200, 200, 3), np.uint8)
+    for seq in range(3):
+        t = _track(1)
+        pm.process(img, [t], seq)
+    pm.reverify([1])
+    t = _track(1)
+    pm.process(img, [t], 3)           # the read fails: still shows the old plate
+    assert t.plate.text == "123ABC02"
+    t = _track(1)
+    pm.process(img, [t], 4)
+    assert t.plate.text == "777XYZ02"
+
+
+def test_passing_car_is_read_before_parked_cars_that_keep_failing():
+    r = _ScriptReader([])             # every read fails
+    pm = PlateManager(reader=r, every_k=1)
+    img = np.zeros((400, 400, 3), np.uint8)
+    parked = [Track(camera_id=1, track_id=i, bbox=(0, 0, 150, 150), cls=VehicleClass.car, conf=0.9, first_ts=0,
+                    last_ts=0, speed_px_s=0, stationary_since=0.0) for i in range(8)]
+    for seq in range(40):
+        pm.process(img, parked, seq)
+    passing = _track(99, (0, 0, 120, 100))
+    pm.process(img, parked + [passing], 40)
+    assert 99 in pm._last_seq
+
+
+def test_reads_are_rationed_per_processed_frame_not_per_ingest_seq():
+    r = _ScriptReader([])             # an unreadable parked car
+    pm = PlateManager(reader=r, every_k=3)
+    img = np.zeros((200, 200, 3), np.uint8)
+    for i in range(120):              # camera processed at 1 fps while ingesting 100 frames per step
+        pm.process(img, [_track(1)], i * 100)
+    assert len(r.calls) <= 20
+
+
+def test_reverify_fallback_is_not_a_confident_read():
+    r = _ScriptReader(["123ABC02"] * 3)
+    pm = PlateManager(reader=r, every_k=1)
+    img = np.zeros((200, 200, 3), np.uint8)
+    for seq in range(3):
+        pm.process(img, [_track(1)], seq)
+    pm.reverify([1])
+    t = _track(1)
+    pm.process(img, [t], 3)
+    assert t.plate.text == "123ABC02" and t.plate.conf <= 0.5

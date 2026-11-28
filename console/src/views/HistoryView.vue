@@ -162,7 +162,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
       :loading="q.loading.value && !q.data.value"
       :error="q.error.value"
       :empty="!!q.data.value && !items.length"
-      :empty-title="t('history.empty')"
+      :empty-title="t('history.empty')" icon="history"
       :empty-text="t('history.empty_text')"
       shape="frame"
       @retry="q.run()"

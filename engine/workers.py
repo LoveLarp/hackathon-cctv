@@ -164,6 +164,9 @@ class Engine:
             with self._lock:
                 pipe = self._pipes.get(cid)
                 if pipe is None:
+                    # a new pipeline restarts track ids at 0: drop the camera's old sightings so a
+                    # new car does not inherit an old car's global id through a recycled key
+                    self.linker.forget_camera(cid)
                     pipe = self._pipes[cid] = CameraPipeline(
                         cid, self.detector, self.linker,
                         PipelineOptions(infer_size=int(cfg.get("infer_size") or 640), roi=self.roi,
@@ -176,7 +179,7 @@ class Engine:
         pipe = self._pipes.get(cam_id)
         if pipe is None:
             return
-        zones = self.zones_for(cam_id) if self.roi else []
+        zones = self.zones_for(cam_id)   # always: the boundary mask applies even when the ROI crop is off
         upd = pipe.process(frame, zones)
         self.scheduler.set_roi(cam_id, pipe.last_roi)  # the motion gate watches the same window
         self.scheduler.report_tracks(cam_id, any(_moving(t) for t in upd.tracks))

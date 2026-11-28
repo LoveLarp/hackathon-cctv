@@ -60,7 +60,7 @@ async function remove(id: number): Promise<void> {
       :loading="live.loading && !live.loaded"
       :error="live.error"
       :empty="live.loaded && !live.cameras.length"
-      :empty-title="t('wall.no_cameras')"
+      :empty-title="t('wall.no_cameras')" icon="camera"
       :empty-text="t('wall.no_cameras_text')"
       @retry="live.loadCameras()"
     >
@@ -110,8 +110,8 @@ async function remove(id: number): Promise<void> {
                 <template v-else>
                   <RouterLink :to="`/cameras/${c.id}/geometry`" class="btn btn-s">{{ t('cameras.draw') }}</RouterLink>
                   <template v-if="s.isAdmin">
-                    <RouterLink :to="`/cameras/${c.id}/edit`" class="btn btn-s btn-icon" :aria-label="t('common.edit')" :title="t('common.edit')"><Icon name="edit" :size="14" /></RouterLink>
-                    <button class="btn btn-s" type="button" @click="toggle(c)">{{ c.enabled ? t('cameras.disable') : t('cameras.enable') }}</button>
+                    <RouterLink :to="`/cameras/${c.id}/edit`" class="btn btn-s btn-icon btn-quiet" :aria-label="t('common.edit')" :title="t('common.edit')"><Icon name="edit" :size="14" /></RouterLink>
+                    <button class="btn btn-s btn-quiet" type="button" @click="toggle(c)">{{ c.enabled ? t('cameras.disable') : t('cameras.enable') }}</button>
                     <button class="btn btn-s btn-icon btn-quiet btn-danger" type="button" :aria-label="t('common.delete')" :title="t('common.delete')" @click="confirmDelete = c.id"><Icon name="trash" :size="14" /></button>
                   </template>
                 </template>
@@ -141,11 +141,12 @@ async function remove(id: number): Promise<void> {
 .err {
   max-width: 220px;
 }
+/* a flex <td> stops being a table cell: its border and height drift from the row */
 .acts {
-  display: flex;
-  gap: 6px;
-  justify-content: flex-end;
-  align-items: center;
+  text-align: right;
   white-space: nowrap;
+}
+.acts > * + * {
+  margin-left: 6px;
 }
 </style>

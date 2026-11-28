@@ -181,15 +181,29 @@ def test_brief_movement_keeps_the_timer(services):
     assert violations(m)[0].started_ts == 0
 
 
-def test_long_movement_resets_the_timer(services):
+IN2 = (500, 500, 600, 600)       # another spot inside the zone, far from IN
+
+
+def test_long_movement_to_another_spot_resets_the_timer(services):
     m = make_module(services, "yellow_1_4")
     feed(m, range(0, 40), bbox=IN, stationary_since=0.0)
-    feed(m, range(40, 46), bbox=IN, stationary_since=None)    # 5 s moving
-    feed(m, range(46, 62), bbox=IN, stationary_since=46.0)
+    feed(m, range(40, 46), bbox=IN2, stationary_since=None)   # 5 s driving to another spot
+    feed(m, range(46, 62), bbox=IN2, stationary_since=46.0)
     assert flagged(services) == 0
-    feed(m, range(62, 108), bbox=IN, stationary_since=46.0)   # 46 + 61 = 107
+    feed(m, range(62, 108), bbox=IN2, stationary_since=46.0)  # 46 + 61 = 107
     assert flagged(services) == 1
     assert violations(m)[0].started_ts == 46
+
+
+def test_stationary_flicker_at_the_same_spot_keeps_one_violation(services):
+    # small or partly hidden boxes can lose "stationary" for a few seconds while the car never moves
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 100), bbox=IN, stationary_since=0.0)
+    assert flagged(services) == 1
+    feed(m, range(100, 105), bbox=IN, stationary_since=None)  # 5 s > JITTER_S
+    feed(m, range(105, 200), bbox=IN, stationary_since=105.0)
+    vs = violations(m)
+    assert len(vs) == 1 and vs[0].ended_ts is None and vs[0].started_ts == 0
 
 
 def test_brief_exit_from_polygon_keeps_the_timer(services):
@@ -228,7 +242,9 @@ def test_snapshots_at_start_and_flag(services):
 def test_violation_end_on_drive_off(services):
     m = make_module(services, "yellow_1_4")
     feed(m, range(0, 90), bbox=IN, stationary_since=0.0)
-    feed(m, range(90, 95), bbox=IN, stationary_since=None)
+    feed(m, range(90, 95), bbox=IN2, stationary_since=None)
+    assert violations(m)[0].ended_ts is None                 # held for the re-id window
+    feed(m, range(95, 122), bbox=IN2, stationary_since=None)  # 121 − 90 > 30
     v = violations(m)[0]
     assert v.ended_ts == 90 and v.duration_s == 90
 
@@ -242,7 +258,7 @@ def test_violation_end_when_track_ends(services):
     m.on_update(make_update(1, 109, []))
     v = violations(m)[0]
     assert v.ended_ts is None
-    m.on_update(make_update(1, 109.5, []))                  # 109.5 − 79 > 30
+    m.on_update(make_update(1, 111.5, []))                  # 111.5 − 81 (track ended) > 30
     v = violations(m)[0]
     assert v.ended_ts == 79 and v.duration_s == 79
     assert "zone_exit" in services.types()
@@ -376,3 +392,16 @@ def test_mrp_from_settings(services):
     m = make_module(services, "yellow_1_4")
     v = _flag_once(m, "123ABC02", 0)
     assert v.fine_kzt == 25000
+
+
+def test_new_id_at_the_spot_inside_jitter_takes_the_record_over(services):
+    services.settings["yl"]["grace_1_4"] = 20
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0)           # flagged at 21
+    # the id changes at once: track 1 just stops being reported (no ended yet), track 2 stands there
+    feed(m, range(30, 60), track_id=2, bbox=IN, stationary_since=30.0)
+    m.on_update(make_update(1, 60, [], ended=[make_track(track_id=2, ts=60, bbox=IN)]))
+    m.on_update(make_update(1, 100, []))
+    vs = violations(m)
+    assert len(vs) == 1 and vs[0].started_ts == 0
+    assert services.types().count("violation_candidate") == 1

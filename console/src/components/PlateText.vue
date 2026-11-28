@@ -4,7 +4,8 @@ import { useI18n } from 'vue-i18n'
 import { plateParts, NA } from '../lib/plate'
 
 // A Kazakhstan plate drawn in its own style: white field, black rim, "KZ" mark,
-// a divider before the two-digit region. "NA" renders as an unread plate asking for review.
+// a divider before the two-digit region. An unread plate is just the muted text "NA": no frame, no flag.
+// For tables, stats and side panels only; the video overlay never shows plates.
 const props = withDefaults(defineProps<{ plate: string; size?: 's' | 'm' | 'l' }>(), { size: 'm' })
 const { t } = useI18n()
 const parts = computed(() => plateParts(props.plate))
@@ -12,19 +13,11 @@ const isNa = computed(() => !props.plate || props.plate === NA)
 </script>
 
 <template>
-  <span
-    class="plate"
-    :class="[`plate-${props.size}`, { na: isNa }]"
-    :title="isNa ? t('plate.na_hint') : props.plate"
-  >
-    <template v-if="isNa">
-      <span class="kz">KZ</span><span class="main">{{ t('plate.na') }}</span>
-    </template>
-    <template v-else>
-      <span class="kz">KZ</span>
-      <span class="main">{{ parts.main }}</span>
-      <span v-if="parts.region" class="region">{{ parts.region }}</span>
-    </template>
+  <span v-if="isNa" class="na" :class="`na-${props.size}`" :title="t('plate.na_hint')">{{ t('plate.na') }}</span>
+  <span v-else class="plate" :class="`plate-${props.size}`" :title="props.plate">
+    <span class="kz">KZ</span>
+    <span class="main">{{ parts.main }}</span>
+    <span v-if="parts.region" class="region">{{ parts.region }}</span>
   </span>
 </template>
 
@@ -33,10 +26,10 @@ const isNa = computed(() => !props.plate || props.plate === NA)
   display: inline-flex;
   align-items: stretch;
   height: 22px;
-  border: 1.5px solid #1d1b17;
+  border: 1.5px solid var(--plate-ink);
   border-radius: var(--r-s);
-  background: #fbfaf7;
-  color: #1d1b17;
+  background: var(--plate-bg);
+  color: var(--plate-ink);
   font-family: var(--font-plate);
   font-weight: 700;
   font-size: 13px;
@@ -53,15 +46,15 @@ const isNa = computed(() => !props.plate || props.plate === NA)
   font-weight: 800;
   letter-spacing: 0;
   line-height: 19px;
-  border-right: 1px solid #1d1b17;
-  color: #4a463f;
+  border-right: 1px solid var(--plate-ink);
+  color: var(--plate-ink-2);
 }
 .main {
   padding: 0 5px;
 }
 .region {
   padding: 0 4px;
-  border-left: 1.5px solid #1d1b17;
+  border-left: 1.5px solid var(--plate-ink);
 }
 .plate-s {
   height: 18px;
@@ -90,14 +83,17 @@ const isNa = computed(() => !props.plate || props.plate === NA)
   padding: 0 7px;
   border-left-width: 2px;
 }
-.plate.na {
-  border-style: dashed;
-  border-color: var(--due);
-  background: var(--surface);
-  color: var(--due);
+.na {
+  color: var(--muted);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  vertical-align: middle;
 }
-.plate.na .kz {
-  border-color: var(--due);
-  color: var(--due);
+.na-s {
+  font-size: var(--fs-s);
+}
+.na-l {
+  font-size: var(--fs-l);
 }
 </style>

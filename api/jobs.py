@@ -25,6 +25,7 @@ from .db import make_engine
 from .engine_adapter import JobRun
 from .locale import t as tr
 from .models import JobRow
+from .overlay_labels import grace_of, parking_extra, yellow_extra
 
 log = logging.getLogger("jobs")
 
@@ -68,6 +69,9 @@ class JobServices:
         self._st = st
         self._adapter = adapter
         self.module = module
+        # module clocks run `speedup` times faster than the video; physical tolerances (jitter,
+        # re-identification windows) must be stretched by the same factor, legal limits must not
+        self.clock_scale = st.speedup
 
     def emit(self, event: Event) -> None:
         d = dto.event_dto(event)
@@ -243,21 +247,17 @@ class JobManager:
             self._progress(job_id, p, "processing")
 
         def overlay_extra(upd: TrackUpdate) -> dict:
-            yl = mods.get("yellow_line")
+            cid = upd.frame.camera_id
             extra: dict = {}
-            if yl is None:
-                return extra
-            try:
-                state = yl.live_state(upd.frame.camera_id)
-            except Exception:  # noqa: BLE001
-                return extra
-            items = state.get("items") or state.get("timers") or [] if isinstance(state, dict) else []
-            for it in items:
-                if isinstance(it, dict) and "track_id" in it:
-                    el, lim = it.get("elapsed_s") or 0, it.get("limit_s") or 0
-                    extra[(upd.frame.camera_id, it["track_id"])] = {
-                        "text": f"{int(el // 60)}:{int(el % 60):02d}/{int(lim // 60)}:{int(lim % 60):02d}",
-                        "state": it.get("state", "")}
+            for name, fn in (("parking", parking_extra), ("yellow_line", yellow_extra)):
+                m = mods.get(name)
+                if m is None:
+                    continue
+                try:
+                    state = m.live_state(cid)
+                except Exception:  # noqa: BLE001
+                    continue
+                extra.update(fn(state, cid, grace_of(m)) if name == "parking" else fn(state, cid))
             return extra
 
         result = self.adapter.run_test(JobRun(video_path=videos[0], out_dir=out, zones=zones, speedup=speedup,

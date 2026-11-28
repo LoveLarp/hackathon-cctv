@@ -138,7 +138,7 @@ class TestRunner:
         self.pipeline = CameraPipeline(
             camera_id, detector or Detector.shared(), linker or Linker(),
             PipelineOptions(infer_size=infer_size, roi=roi, plates=plates, attributes=attributes,
-                            clip_sync=True, clock_scale=self.speedup, lost_frames=max(8, int(process_fps * 3))))
+                            clip_sync=True, clock_scale=self.speedup))
         self.updates = 0
         self.last_update: TrackUpdate | None = None
 
@@ -247,12 +247,11 @@ def run(video_path, out_dir, zones=None, speedup: float = 1.0, t0: float | None 
     overlay_extra(update) -> {(camera_id, track_id): {"text", "state"}} labels drawn on the MP4.
     Returns {"frames", "processed", "fps", "annotated", "first_frame", "duration_s", "cancelled", "error"}.
     """
-    from engine.drawing import _labels
+    from engine.drawing import overlay_info
 
     def info(upd: TrackUpdate) -> dict:
         extra = overlay_extra(upd) if overlay_extra is not None else None
-        labels, states = _labels(list(upd.tracks), upd.frame.ts, extra)
-        return {"track_labels": labels, "track_states": states}
+        return overlay_info(list(upd.tracks), upd.frame.ts, extra)
 
     r = TestRunner(video_path, out_dir, zones, on_update=on_update, speedup=speedup, t0=t0,
                    process_fps=max_fps or 5.0, overlay_info=info, on_progress=on_progress,

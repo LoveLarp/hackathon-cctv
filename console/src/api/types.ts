@@ -39,9 +39,20 @@ export interface Camera {
   fps_cap: number
   infer_size: number
   health: Health
+  /** Full-resolution [width, height] of the camera's frames, null until one was seen. Zones use this space. */
+  frame_size?: [number, number] | null
 }
 
-export type CameraInput = Omit<Camera, 'id' | 'health'>
+export type CameraInput = Omit<Camera, 'id' | 'health' | 'frame_size'>
+
+export interface UploadedVideo {
+  path: string
+  filename: string
+  size: number
+  width: number
+  height: number
+  duration_s: number
+}
 
 export interface CameraTestResult {
   ok: boolean
@@ -107,6 +118,7 @@ export interface LiveCamera {
   id: number
   health: Health
   tracks: TrackDTO[]
+  frame_size?: [number, number] | null
 }
 
 export interface LiveState {
@@ -258,6 +270,10 @@ export interface SessionDTO {
   entry_snapshot_id: number | null
   exit_snapshot_id: number | null
   global_id: string | null
+  /** The photo taken at the space with the occupying car: its `car` crop is the car standing there. */
+  space_snapshot_id?: number | null
+  track_id?: number | null
+  closed_by?: string | null
 }
 
 export interface SessionQuery {
@@ -265,6 +281,9 @@ export interface SessionQuery {
   from?: number
   to?: number
   plate?: string
+  camera_id?: number
+  space_zone_id?: number
+  limit?: number
 }
 
 export type SpaceTag = 'regular' | 'disabled' | 'reserved' | 'ev'
@@ -403,6 +422,13 @@ export interface WsMessages {
 export type WsType = keyof WsMessages
 
 /** Where the frame for a camera comes from: an MJPEG/JPEG URL, or a canvas painter in the mock. */
+/** Hints for the stream: a small wall tile does not need a full-resolution, full-rate MJPEG. */
+export interface FrameOptions {
+  maxWidth?: number
+  fps?: number
+  /** Changes the URL so a broken stream is re-requested. */
+  retry?: number
+}
 export type FrameSource =
   | { kind: 'img'; url: string }
   | { kind: 'canvas'; width: number; height: number; paint: (ctx: CanvasRenderingContext2D, now: number) => void }

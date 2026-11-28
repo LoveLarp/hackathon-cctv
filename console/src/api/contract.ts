@@ -1,9 +1,9 @@
 import type { Ref } from 'vue'
 import type {
   AlertChannel, AlertRecord, AlertRule, ApiKey, Camera, CameraGroup, CameraInput, CameraTestResult,
-  DiscoveredDevice, FrameSource, HistoryQuery, ImportPreview, ImportResult, Lang, LiveState, ModuleName,
+  DiscoveredDevice, FrameOptions, FrameSource, HistoryQuery, ImportPreview, ImportResult, Lang, LiveState, ModuleName,
   Occupancy, Page, PlateEntry, Preset, RevenuePoint, Role, SessionDTO, SessionQuery, Settings, Snapshot,
-  SystemHealth, Tariff, TestEvent, TestJob, TimelineBucket, User, Violation, ViolationQuery, WsMessages,
+  SystemHealth, Tariff, TestEvent, TestJob, TimelineBucket, UploadedVideo, User, Violation, ViolationQuery, WsMessages,
   WsType, YlStats, Zone,
 } from './types'
 
@@ -29,6 +29,8 @@ export interface Api {
   setupStatus(): Promise<{ needs_setup: boolean }>
   setup(body: { username: string; password: string; language: Lang; modules: ModuleName[] }): Promise<void>
   login(username: string, password: string): Promise<{ token: string; user: User }>
+  /** Sign in without a password on the computer that runs the server (optional: mock has none). */
+  localLogin?(): Promise<{ token: string; user: User }>
   updateMe(body: { language?: Lang; password?: string }): Promise<void>
 
   listUsers(): Promise<User[]>
@@ -44,11 +46,13 @@ export interface Api {
   updateCamera(id: number, body: Partial<CameraInput>): Promise<Camera>
   deleteCamera(id: number): Promise<void>
   testCamera(body: CameraInput): Promise<CameraTestResult>
+  uploadCameraVideo(file: File): Promise<UploadedVideo>
   presets(): Promise<Preset[]>
   discover(): Promise<DiscoveredDevice[]>
   groups(): Promise<CameraGroup[]>
-  snapshotUrl(cameraId: number): string
-  frameSource(cameraId: number): FrameSource
+  /** `nonce` forces a fresh frame (e.g. a Refresh button); without it the URL changes every 5 s. */
+  snapshotUrl(cameraId: number, nonce?: number): string
+  frameSource(cameraId: number, opts?: FrameOptions): FrameSource
 
   getZones(cameraId: number): Promise<Zone[]>
   putZones(cameraId: number, zones: Zone[]): Promise<Zone[]>

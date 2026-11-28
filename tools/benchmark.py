@@ -1,6 +1,6 @@
 """Multi-camera benchmark: N virtual cameras looping a sample clip through the real engine.
 
-    /home/aibar/hackathon/.venv/bin/python tools/benchmark.py [--cameras 1,2,4,8] [--seconds 30]
+    /home/aibar/hackathon-cctv/.venv/bin/python tools/benchmark.py [--cameras 1,2,4,8] [--seconds 30]
         [--video tools/samples/parking_lot_cctv.mp4] [--infer-size 416] [--workers 2] [--fps-cap 8]
         [--plates] [--attributes] [--motion-gate] [--cpu-budget 100]
 

@@ -139,7 +139,7 @@ function toggleIn(list: number[], id: number): number[] {
           <button class="btn btn-quiet" type="button" @click="ch = null">{{ t('common.cancel') }}</button>
         </div>
       </form>
-      <StateBlock :loading="channels.loading.value && !channels.data.value" :error="channels.error.value" :empty="!!channels.data.value && !channels.data.value.length" :empty-title="t('alerts.no_channels')" :empty-text="t('alerts.no_channels_text')" :rows="3" @retry="channels.run()">
+      <StateBlock :loading="channels.loading.value && !channels.data.value" :error="channels.error.value" :empty="!!channels.data.value && !channels.data.value.length" :empty-title="t('alerts.no_channels')" icon="alerts" :empty-text="t('alerts.no_channels_text')" :rows="3" @retry="channels.run()">
         <ul class="rows">
           <li v-for="c in channels.data.value ?? []" :key="c.id">
             <span class="chip plain">{{ en('channel', c.type) }}</span>
@@ -192,7 +192,7 @@ function toggleIn(list: number[], id: number): number[] {
           <button class="btn btn-quiet" type="button" @click="rule = null">{{ t('common.cancel') }}</button>
         </div>
       </form>
-      <StateBlock :loading="rules.loading.value && !rules.data.value" :error="rules.error.value" :empty="!!rules.data.value && !rules.data.value.length" :empty-title="t('alerts.no_rules')" :rows="3" @retry="rules.run()">
+      <StateBlock :loading="rules.loading.value && !rules.data.value" :error="rules.error.value" :empty="!!rules.data.value && !rules.data.value.length" :empty-title="t('alerts.no_rules')" icon="alerts" :rows="3" @retry="rules.run()">
         <ul class="rows">
           <li v-for="r in rules.data.value ?? []" :key="r.id">
             <b>{{ en('alert', r.event_type) }}</b>
@@ -214,7 +214,7 @@ function toggleIn(list: number[], id: number): number[] {
         <h2>{{ t('alerts.history') }}</h2>
         <button class="btn btn-s" type="button" @click="history.run()"><Icon name="refresh" :size="14" />{{ t('common.refresh') }}</button>
       </div>
-      <StateBlock :loading="history.loading.value && !history.data.value" :error="history.error.value" :empty="!!history.data.value && !history.data.value.length" :empty-title="t('alerts.no_history')" @retry="history.run()">
+      <StateBlock :loading="history.loading.value && !history.data.value" :error="history.error.value" :empty="!!history.data.value && !history.data.value.length" :empty-title="t('alerts.no_history')" icon="alerts" @retry="history.run()">
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>{{ t('common.time') }}</th><th>{{ t('alerts.when') }}</th><th>{{ t('alerts.message') }}</th><th>{{ t('alerts.channel') }}</th><th>{{ t('common.status') }}</th><th /></tr></thead>

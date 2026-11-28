@@ -11,8 +11,10 @@ import logging
 import os
 import re
 import socket
+import threading
 import time
 import uuid
+import weakref
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -100,10 +102,16 @@ class BaseAdapter:
     """Interface + defaults. Subclasses implement the camera runtime."""
 
     kind = "base"
+    # (camera, variant, quality, width) entries, each pinning one frame; widths are snapped by the API
+    JPEG_CACHE_MAX = 64
 
     def __init__(self) -> None:
         self._on_update: list[UpdateCb] = []
         self._on_health: list[HealthCb] = []
+        # (camera, quality, max_width) -> (source frame, jpeg): one encode per frame and size, shared by all clients
+        self._jpeg_cache: dict[tuple[int, int, int, int], tuple[weakref.ref, bytes]] = {}
+        self._jpeg_lock = threading.Lock()
+        self._sizes: dict[int, tuple[int, int]] = {}
 
     # ---- lifecycle / registry (subclasses) ------------------------------------
     def start(self) -> None: ...
@@ -117,6 +125,51 @@ class BaseAdapter:
 
     def latest_frame(self, camera_id: int) -> np.ndarray | None:
         return None
+
+    def frame_size(self, camera_id: int) -> tuple[int, int] | None:
+        """Full-resolution (width, height) of the camera's frames; remembered while the camera is offline."""
+        img = self.latest_frame(camera_id)
+        if img is not None:
+            self._sizes[camera_id] = (int(img.shape[1]), int(img.shape[0]))
+        return self._sizes.get(camera_id)
+
+    def encode_jpeg(self, camera_id: int, img: np.ndarray, quality: int = 80, max_width: int | None = None,
+                    tag: int = 0, render: Callable[[np.ndarray], np.ndarray] | None = None) -> bytes | None:
+        """JPEG of `img`, downscaled to `max_width`, cached per source frame so N viewers cost one encode.
+
+        `render` (e.g. drawing the overlay at full resolution) runs on a cache miss only, before the downscale;
+        `tag` keeps such variants of the same frame apart."""
+        mw = int(max_width or 0)
+        key = (camera_id, tag, int(quality), mw)
+        with self._jpeg_lock:
+            hit = self._jpeg_cache.get(key)
+        if hit is not None and hit[0]() is img:
+            return hit[1]
+        out = render(img) if render is not None else img
+        if mw and out.shape[1] > mw:
+            s = mw / out.shape[1]
+            out = cv2.resize(out, (mw, max(1, round(out.shape[0] * s))), interpolation=cv2.INTER_AREA)
+        ok, buf = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, int(quality)])
+        if not ok:
+            return None
+        data = buf.tobytes()
+        with self._jpeg_lock:
+            self._jpeg_cache.pop(key, None)
+            # a weak reference: the cache must not keep old full-resolution frames alive
+            self._jpeg_cache[key] = (weakref.ref(img), data)   # newest last: the dict doubles as an LRU
+            while len(self._jpeg_cache) > self.JPEG_CACHE_MAX:
+                self._jpeg_cache.pop(next(iter(self._jpeg_cache)))
+        return data
+
+    def forget_jpeg(self, camera_id: int) -> None:
+        """Drop a removed camera's cached JPEGs (each entry pins a full-resolution frame)."""
+        with self._jpeg_lock:
+            for k in [k for k in self._jpeg_cache if k[0] == camera_id]:
+                del self._jpeg_cache[k]
+
+    def latest_jpeg(self, camera_id: int, quality: int = 80, max_width: int | None = None) -> bytes | None:
+        img = self.latest_frame(camera_id)
+        return None if img is None else self.encode_jpeg(camera_id, img, quality, max_width)
 
     def stats(self) -> dict:
         return {"workers": []}
@@ -306,6 +359,8 @@ class RealEngine(BaseAdapter):
 
     def remove_camera(self, camera_id: int) -> None:
         self.cm.remove(camera_id)
+        self.forget_jpeg(camera_id)
+        self._sizes.pop(camera_id, None)
 
     def set_zones(self, camera_id: int, zones: list[Zone]) -> None:
         self.cm.set_zones(camera_id, zones)
@@ -315,6 +370,18 @@ class RealEngine(BaseAdapter):
 
     def latest_frame(self, camera_id: int) -> np.ndarray | None:
         return self.cm.latest_frame(camera_id)
+
+    def frame_size(self, camera_id: int) -> tuple[int, int] | None:
+        fn = getattr(self.cm, "frame_size", None)
+        size = fn(camera_id) if fn else None
+        return tuple(size) if size else super().frame_size(camera_id)
+
+    def latest_jpeg(self, camera_id: int, quality: int = 80, max_width: int | None = None) -> bytes | None:
+        # the engine caches one encode per frame (by sequence number); fall back to ours if it has none
+        fn = getattr(self.cm, "latest_jpeg", None)
+        if fn is not None:
+            return fn(camera_id, quality, max_width)
+        return super().latest_jpeg(camera_id, quality, max_width)
 
     def stats(self) -> dict:
         try:

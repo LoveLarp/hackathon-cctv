@@ -6,7 +6,7 @@ import type { Camera, SessionDTO, TrackDTO, YlTimer, Zone } from '../api/types'
 import { formatClock, formatKzt, formatTime } from '../lib/format'
 import { gateArrow, isYellow, labelAnchor, pointsAttr, zigzagPath } from '../lib/zones'
 import { useWords } from '../lib/words'
-import PlateText from './PlateText.vue'
+import { placeLabels, type LabelIn } from '../lib/overlayLabels'
 
 const props = withDefaults(defineProps<{
   camera: Camera
@@ -23,14 +23,52 @@ const props = withDefaults(defineProps<{
 const { t } = useI18n()
 const { zoneCode, ago } = useWords()
 const host = ref<HTMLDivElement | null>(null)
+const hostW = ref(0)
 const canvas = ref<HTMLCanvasElement | null>(null)
+const img = ref<HTMLImageElement | null>(null)
 const imgFailed = ref(false)
-const source = computed(() => api.frameSource(props.camera.id))
-const W = computed(() => (source.value.kind === 'canvas' ? source.value.width : natural.value[0]))
-const H = computed(() => (source.value.kind === 'canvas' ? source.value.height : natural.value[1]))
-const natural = ref<[number, number]>([1280, 720])
 const state = computed(() => (props.camera.enabled ? props.camera.health.state : 'disabled'))
 const live = computed(() => state.value === 'online')
+
+// ----- stream size: a small tile gets a scaled-down, slower stream; the detail view gets the full one -----
+const WIDTHS = [480, 960, 1280]
+const want = ref<number | undefined>(undefined)
+let sized = false
+function pickWidth(): void {
+  const h = host.value
+  if (!props.compact) {
+    want.value = undefined
+    return
+  }
+  if (!h?.clientWidth) return
+  const px = h.clientWidth * Math.min(window.devicePixelRatio || 1, 1.5)
+  const w = WIDTHS.find((x) => x >= px) // undefined: wider than the largest step, take the full frame
+  // after the first pick only ever step up: a window resize must not reconnect the stream back and forth
+  if (!sized || w === undefined || (want.value !== undefined && w > want.value)) want.value = w
+  sized = true
+}
+watch(() => props.compact, () => {
+  sized = false
+  pickWidth()
+})
+/** Zones and boxes are in full-resolution pixels; once the server told us that size we may downscale. */
+const fullSize = computed(() => props.camera.frame_size ?? null)
+const retry = ref(0)
+const source = computed(() => api.frameSource(props.camera.id, {
+  maxWidth: fullSize.value ? want.value : undefined,
+  fps: props.compact ? 4 : undefined,
+  retry: retry.value,
+}))
+/** Size of the frames actually shown, read from the image only while the camera is online: offline, the
+ *  stream carries the server's small "no signal" placeholder, whose size says nothing about the camera. */
+const natural = ref<[number, number]>([1280, 720])
+const W = computed(() => (source.value.kind === 'canvas' ? source.value.width : (fullSize.value ?? natural.value)[0]))
+const H = computed(() => (source.value.kind === 'canvas' ? source.value.height : (fullSize.value ?? natural.value)[1]))
+function readNatural(): void {
+  const im = img.value
+  if (!live.value || !im?.naturalWidth || fullSize.value) return
+  if (im.naturalWidth !== natural.value[0] || im.naturalHeight !== natural.value[1]) natural.value = [im.naturalWidth, im.naturalHeight]
+}
 
 const visibleZones = computed(() => props.zones.filter((z) =>
   (isYellow(z.kind) && props.showYellow) || ((z.kind === 'space' || z.kind === 'gate') && props.showParking) ||
@@ -54,38 +92,104 @@ function zoneClass(z: Zone): string[] {
   return c
 }
 
-type Tag = { key: string; x: number; y: number; track: TrackDTO; kind: 'timer' | 'session' | 'plain'; timer?: YlTimer; session?: SessionDTO }
-const tags = computed<Tag[]>(() => {
-  if (!live.value) return []
-  const out: Tag[] = []
-  for (const tr of props.tracks) {
-    const x = ((tr.bbox[0] + tr.bbox[2]) / 2 / W.value) * 100
-    const y = (tr.bbox[1] / H.value) * 100
-    const timer = timerByTrack.value.get(tr.track_id)
-    const session = tr.zone_ids.map((id) => sessionBySpace.value.get(id)).find(Boolean)
-    if (timer && props.showYellow) out.push({ key: `t${tr.track_id}`, x, y, track: tr, kind: 'timer', timer })
-    else if (session && props.showParking) out.push({ key: `s${tr.track_id}`, x, y, track: tr, kind: 'session', session })
-    else if (!props.compact && tr.stationary_s > 3) out.push({ key: `p${tr.track_id}`, x, y, track: tr, kind: 'plain' })
-  }
-  return out
-})
-
+// ----- labels: calm by design. Plates never go on the video. Only a car that matters gets a chip: its
+// yellow-zone timer, or what it owes in a paid space. Spaces get a small label where there is room.
 function timerTone(x: YlTimer): string {
   if (x.state === 'violation') return 'due'
   if (x.state === 'paused') return 'off'
   return x.elapsed_s / x.limit_s >= 0.75 ? 'warn' : 'ok'
 }
+function sessionTone(s: SessionDTO): string {
+  return s.state === 'billable' && s.amount_kzt > 0 ? 'due' : 'ok'
+}
+/** The open session of the space this track stands in (by tracker id first, then by zone). */
+function sessionOf(tr: TrackDTO): SessionDTO | undefined {
+  for (const s of sessionBySpace.value.values()) if (s.track_id != null && s.track_id === tr.track_id) return s
+  for (const id of tr.zone_ids) {
+    const s = sessionBySpace.value.get(id)
+    if (s && s.track_id == null) return s
+  }
+  return undefined
+}
+
+const relevant = computed(() => {
+  const m = new Map<number, { timer?: YlTimer; session?: SessionDTO }>()
+  if (!live.value) return m
+  for (const tr of props.tracks) {
+    const timer = props.showYellow ? timerByTrack.value.get(tr.track_id) : undefined
+    const session = props.showParking ? sessionOf(tr) : undefined
+    if (timer || session) m.set(tr.track_id, { timer, session })
+  }
+  return m
+})
 
 function boxTone(tr: TrackDTO): string {
-  const tm = timerByTrack.value.get(tr.track_id)
-  if (tm) return timerTone(tm)
+  const r = relevant.value.get(tr.track_id)
+  if (r?.timer) return timerTone(r.timer)
+  if (r?.session) return `pk-${sessionTone(r.session)}`
   return tr.speed > 5 ? 'moving' : 'still'
 }
 
-const zoneLabels = computed(() => (props.compact ? [] : visibleZones.value.map((z) => {
-  const [x, y] = labelAnchor(z)
-  return { id: z.id, x: (x / W.value) * 100, y: (y / H.value) * 100, text: z.kind === 'space' ? z.label : `${zoneCode(z.kind)} ${z.label.replace(/^1\.\d+\s*·\s*/, '')}`.trim() }
-})))
+function chipText(r: { timer?: YlTimer; session?: SessionDTO }): string {
+  if (r.timer) {
+    const el = formatClock(r.timer.elapsed_s)
+    if (r.timer.state === 'paused') return `${t('live.paused')} ${el}`
+    return props.compact ? el : `${el} / ${formatClock(r.timer.limit_s)}`
+  }
+  const s = r.session!
+  return s.state === 'grace' ? formatClock(graceMin.value * 60 - s.duration_s) : formatKzt(s.amount_kzt)
+}
+const graceMin = computed(() => props.graceMin)
+
+const labels = computed(() => {
+  const w = W.value
+  const h = H.value
+  const scale = hostW.value / w
+  if (!scale) return []
+  const chipPx = props.compact ? 10 : 11
+  const smallPx = 10
+  const px = (n: number) => n / scale // screen px → frame px
+  const items: LabelIn[] = []
+  // 1) chips of the cars that matter, centred over the box (or just inside its top, or a step higher)
+  for (const tr of props.tracks) {
+    const r = relevant.value.get(tr.track_id)
+    if (!r) continue
+    const text = chipText(r)
+    const cw = px(Math.ceil(text.length * chipPx * 0.6) + 8)
+    const ch = px(Math.ceil(chipPx * 1.45))
+    const x = (tr.bbox[0] + tr.bbox[2]) / 2 - cw / 2
+    const top = tr.bbox[1]
+    const tone = r.timer ? timerTone(r.timer) : sessionTone(r.session!)
+    items.push({
+      key: `c${tr.track_id}`, text, cls: `chip-v tone-${tone}`, fontPx: chipPx,
+      spots: [[x, top - ch - px(3)], [x, top + px(3)], [x, top - 2 * ch - px(6)]],
+      force: !!r.timer || !props.compact,
+    })
+  }
+  // 2) zone labels where there is room (not on the small wall tiles)
+  if (!props.compact) {
+    const order = (z: Zone) => (isYellow(z.kind) ? 0 : z.kind === 'gate' ? 1 : 2)
+    for (const z of [...visibleZones.value].sort((a, b) => order(a) - order(b))) {
+      if (z.kind === 'boundary' || z.polygon.length < 2) continue
+      if (z.kind === 'space') {
+        const top = [...z.polygon].sort((a, b) => a[1] - b[1]).slice(0, 2)
+        const bottom = Math.max(...z.polygon.map((p) => p[1]))
+        const x = Math.min(...top.map((p) => p[0])) + px(4)
+        const y = Math.max(...top.map((p) => p[1])) + px(3)
+        const st = zoneClass(z).includes('is-due') ? 'due' : zoneClass(z).includes('is-taken') ? 'ok' : 'free'
+        items.push({ key: `z${z.id}`, text: z.label, cls: `zl zl-${st}`, fontPx: smallPx,
+          spots: [[x, y], [x, bottom - px(smallPx * 1.45 + 3)]] })
+      } else {
+        const [ax, ay] = labelAnchor(z)
+        const text = z.kind === 'gate' ? z.label : `${zoneCode(z.kind)} ${z.label.replace(/^1\.\d+\s*·\s*/, '')}`.trim()
+        const lh = px(smallPx * 1.45)
+        items.push({ key: `z${z.id}`, text, cls: `zl zl-${z.kind === 'gate' ? 'gate' : 'yellow'}`, fontPx: smallPx,
+          spots: [[ax, ay - lh - px(2)], [ax, ay + px(2)]] })
+      }
+    }
+  }
+  return placeLabels(items, w, h, scale)
+})
 
 // ----- canvas painting (mock frames) -----
 let timer: number | undefined
@@ -98,6 +202,8 @@ function paint(): void {
   if (g) src.paint(g, Date.now() / 1000)
 }
 function resize(): void {
+  pickWidth()
+  hostW.value = host.value?.clientWidth ?? 0
   const c = canvas.value
   const h = host.value
   if (!c || !h) return
@@ -113,19 +219,41 @@ onMounted(() => {
   resize()
   ro = new ResizeObserver(resize)
   if (host.value) ro.observe(host.value)
-  timer = window.setInterval(() => live.value && paint(), 250)
+  timer = window.setInterval(() => {
+    if (!live.value) return
+    if (source.value.kind === 'canvas') paint()
+    else readNatural() // MJPEG parts do not all fire `load`; the size may change after the first one
+  }, source.value.kind === 'canvas' ? 250 : 1000)
 })
 onBeforeUnmount(() => {
   window.clearInterval(timer)
+  window.clearTimeout(retryTimer)
   ro?.disconnect()
 })
 watch(() => props.tracks, paint)
 
-function onImg(e: Event): void {
-  const im = e.target as HTMLImageElement
-  if (im.naturalWidth) natural.value = [im.naturalWidth, im.naturalHeight]
+// ----- a broken stream is re-requested with backoff (2 s → 30 s), and at once when the camera comes back -----
+let failures = 0
+let retryTimer: number | undefined
+function onImg(): void {
+  readNatural()
   imgFailed.value = false
+  failures = 0
 }
+function onImgError(): void {
+  imgFailed.value = true
+  window.clearTimeout(retryTimer)
+  const delay = Math.min(30000, 2000 * 2 ** failures++)
+  retryTimer = window.setTimeout(() => retry.value++, delay)
+}
+watch(live, (on, was) => {
+  if (on && !was && imgFailed.value) {
+    window.clearTimeout(retryTimer)
+    failures = 0
+    retry.value++
+  }
+  if (on) readNatural()
+})
 </script>
 
 <template>
@@ -133,14 +261,16 @@ function onImg(e: Event): void {
     <canvas v-if="source.kind === 'canvas'" ref="canvas" class="layer" />
     <img
       v-else-if="state !== 'disabled'"
+      ref="img"
       class="layer"
       :src="source.url"
       alt=""
       @load="onImg"
-      @error="imgFailed = true"
+      @error="onImgError"
     />
     <svg class="layer overlay" :viewBox="`0 0 ${W} ${H}`" preserveAspectRatio="none" aria-hidden="true">
       <g v-for="z in visibleZones" :key="z.id" :class="zoneClass(z)">
+        <title>{{ z.label }}</title>
         <template v-if="z.kind === 'gate'">
           <polyline :points="pointsAttr(z.polygon)" class="gate-line" vector-effect="non-scaling-stroke" />
           <path :d="gateArrow(z.polygon, String(z.params.in_side ?? 'left'))" class="gate-arrow" vector-effect="non-scaling-stroke" />
@@ -163,26 +293,7 @@ function onImg(e: Event): void {
       />
     </svg>
 
-    <div v-for="zl in zoneLabels" :key="zl.id" class="zlabel" :style="{ left: `${zl.x}%`, top: `${zl.y}%` }">{{ zl.text }}</div>
-
-    <div
-      v-for="tg in tags"
-      :key="tg.key"
-      class="tag"
-      :class="tg.timer ? `tone-${timerTone(tg.timer)}` : tg.session ? `tone-${tg.session.state === 'billable' && tg.session.amount_kzt > 0 ? 'due' : 'ok'}` : ''"
-      :style="{ left: `${tg.x}%`, top: `${tg.y}%` }"
-    >
-      <PlateText v-if="!(compact && tg.kind === 'session')" :plate="tg.track.plate" size="s" />
-      <span v-if="tg.timer" class="val num">
-        <template v-if="tg.timer.state === 'paused'">{{ t('live.paused') }} </template>
-        {{ formatClock(tg.timer.elapsed_s) }}<span v-if="!compact" class="lim">/{{ formatClock(tg.timer.limit_s) }}</span>
-      </span>
-      <span v-else-if="tg.session" class="val num">
-        <template v-if="tg.session.state === 'grace'">{{ formatClock(graceMin * 60 - tg.session.duration_s) }}</template>
-        <template v-else>{{ formatKzt(tg.session.amount_kzt) }}</template>
-      </span>
-      <span v-if="tg.timer" class="bar"><span :style="{ width: `${Math.min(100, (tg.timer.elapsed_s / tg.timer.limit_s) * 100)}%` }" /></span>
-    </div>
+    <div v-for="l in labels" :key="l.key" class="lbl" :class="l.cls" :style="{ left: `${l.left}%`, top: `${l.top}%` }">{{ l.text }}</div>
 
     <div v-if="state !== 'online' || imgFailed" class="cover">
       <template v-if="state === 'connecting'">
@@ -229,140 +340,138 @@ img.layer {
   filter: grayscale(1) brightness(0.45);
 }
 
+/* Zones and boxes: thin and translucent, so the picture stays the main thing. */
 .fill {
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .z-yellow_1_4 .fill {
-  fill: rgb(242 194 0 / 0.2);
-  stroke: var(--accent);
+  fill: rgb(var(--marking-rgb) / 0.1);
+  stroke: rgb(var(--marking-rgb) / 0.85);
 }
 .z-yellow_1_10 .fill {
-  fill: rgb(242 194 0 / 0.16);
-  stroke: var(--accent);
+  fill: rgb(var(--marking-rgb) / 0.08);
+  stroke: rgb(var(--marking-rgb) / 0.85);
   stroke-dasharray: 10 6;
 }
 .z-yellow_1_17 .fill {
-  fill: rgb(242 194 0 / 0.14);
-  stroke: var(--accent);
+  fill: rgb(var(--marking-rgb) / 0.07);
+  stroke: rgb(var(--marking-rgb) / 0.7);
   stroke-width: 1;
   stroke-dasharray: 3 4;
 }
 .zig {
   fill: none;
-  stroke: var(--accent);
-  stroke-width: 2;
+  stroke: rgb(var(--marking-rgb) / 0.85);
+  stroke-width: 1.5;
   stroke-linejoin: miter;
 }
 .z-space .fill {
-  fill: rgb(245 243 238 / 0.08);
-  stroke: rgb(245 243 238 / 0.75);
-  stroke-width: 1.5;
+  fill: none;
+  stroke: rgb(var(--on-frame-rgb) / 0.32);
+  stroke-width: 1;
 }
 .z-space.is-taken .fill {
-  fill: rgb(46 122 71 / 0.28);
-  stroke: var(--frame-ok);
+  fill: rgb(var(--frame-ok-rgb) / 0.08);
+  stroke: rgb(var(--frame-ok-rgb) / 0.7);
 }
 .z-space.is-due .fill {
-  fill: rgb(181 53 42 / 0.3);
-  stroke: var(--frame-due);
+  fill: rgb(var(--frame-due-rgb) / 0.1);
+  stroke: rgb(var(--frame-due-rgb) / 0.75);
 }
 .z-yellow_1_4.is-due .fill,
 .z-yellow_1_10.is-due .fill,
 .z-yellow_1_17.is-due .fill {
-  fill: rgb(181 53 42 / 0.3);
+  fill: rgb(var(--frame-due-rgb) / 0.18);
 }
 .z-boundary .fill {
   fill: none;
-  stroke: rgb(245 243 238 / 0.4);
+  stroke: rgb(var(--on-frame-rgb) / 0.25);
   stroke-width: 1;
   stroke-dasharray: 14 8;
 }
 .gate-line {
   fill: none;
-  stroke: var(--on-frame);
-  stroke-width: 2.5;
+  stroke: rgb(var(--on-frame-rgb) / 0.6);
+  stroke-width: 1.5;
 }
 .gate-arrow {
   fill: none;
-  stroke: var(--on-frame);
-  stroke-width: 2;
+  stroke: rgb(var(--on-frame-rgb) / 0.6);
+  stroke-width: 1.5;
 }
 .compact .fill {
-  stroke-width: 1.5;
+  stroke-width: 1;
 }
 
 .box {
   fill: none;
-  stroke-width: 1.2;
+  stroke-width: 1;
 }
 .box-moving {
-  stroke: rgb(245 243 238 / 0.45);
+  stroke: rgb(var(--on-frame-rgb) / 0.2);
 }
 .box-still {
-  stroke: rgb(245 243 238 / 0.8);
+  stroke: rgb(var(--on-frame-rgb) / 0.35);
+}
+.box-pk-ok {
+  stroke: rgb(var(--frame-ok-rgb) / 0.5);
+}
+.box-pk-due {
+  stroke: rgb(var(--frame-due-rgb) / 0.55);
 }
 .box-ok {
   stroke: var(--frame-ok);
+  stroke-width: 1.5;
 }
 .box-warn {
   stroke: var(--frame-warn);
-  stroke-width: 1.6;
+  stroke-width: 1.5;
 }
 .box-due {
   stroke: var(--frame-due);
-  stroke-width: 2;
+  stroke-width: 1.5;
 }
 .box-off {
   stroke: var(--frame-off);
 }
 
-.zlabel {
+/* Labels: positioned by lib/overlayLabels.ts, which keeps them from overlapping. */
+.lbl {
   position: absolute;
-  transform: translate(0, -115%);
-  padding: 0 5px;
-  border-radius: var(--r-s);
-  background: rgb(13 12 11 / 0.72);
-  color: var(--on-frame);
-  font-size: 11px;
-  font-weight: 600;
+  padding: 0 4px;
+  border-radius: 3px;
   white-space: nowrap;
   pointer-events: none;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
 }
-.tag {
-  position: absolute;
-  transform: translate(-50%, calc(-100% - 4px));
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 4px 3px;
-  border-radius: var(--r-s);
-  background: rgb(13 12 11 / 0.82);
-  color: var(--on-frame);
-  font-size: 12px;
+.chip-v {
+  background: rgb(var(--shade-rgb) / 0.72);
+  font-size: 11px;
   font-weight: 650;
-  white-space: nowrap;
-  pointer-events: none;
-  border-bottom: 2px solid transparent;
+  color: var(--on-frame);
 }
-.compact .tag {
-  font-size: 11px;
-  gap: 3px;
-  padding: 1px 3px 2px;
+.compact .chip-v {
+  font-size: 10px;
 }
-.tag .lim {
-  opacity: 0.6;
-  font-weight: 500;
+.zl {
+  font-size: 10px;
+  font-weight: 600;
+  background: rgb(var(--shade-rgb) / 0.45);
+  color: rgb(var(--on-frame-rgb) / 0.8);
 }
-.tag .bar {
-  flex-basis: 100%;
-  height: 2px;
-  background: rgb(245 243 238 / 0.2);
+.zl-free {
+  color: rgb(var(--on-frame-rgb) / 0.6);
+  background: rgb(var(--shade-rgb) / 0.3);
 }
-.tag .bar span {
-  display: block;
-  height: 100%;
-  background: currentColor;
+.zl-ok {
+  color: var(--frame-ok-ink);
+}
+.zl-due {
+  color: var(--frame-due-ink);
+}
+.zl-yellow {
+  color: var(--marking);
 }
 .tone-ok {
   color: var(--frame-ok-ink);
@@ -372,7 +481,7 @@ img.layer {
 }
 .tone-due {
   color: var(--frame-due-ink);
-  border-bottom-color: var(--frame-due);
+  box-shadow: inset 0 -1.5px 0 var(--frame-due);
 }
 .tone-off {
   color: var(--on-frame);
@@ -390,11 +499,6 @@ img.layer {
   padding: 12px;
 }
 .cover .chip {
-  background: rgb(13 12 11 / 0.7);
-}
-@container (max-width: 260px) {
-  .tag .lim {
-    display: none;
-  }
+  background: rgb(var(--shade-rgb) / 0.7);
 }
 </style>

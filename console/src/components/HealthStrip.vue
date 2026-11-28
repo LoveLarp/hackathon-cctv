@@ -43,8 +43,9 @@ function fresh(c: Camera): string {
 .cell {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 8px;
+  gap: 8px;
+  min-height: 32px;
+  padding: 4px 10px;
   border: 1px solid var(--line);
   border-radius: var(--r-s);
   background: var(--surface);
@@ -56,8 +57,10 @@ function fresh(c: Camera): string {
   border-color: var(--line-strong);
 }
 .sq {
+  flex: none;
   width: 8px;
   height: 8px;
+  border-radius: 50%;
   background: currentColor;
 }
 .name {

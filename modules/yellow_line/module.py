@@ -21,15 +21,15 @@ from __future__ import annotations
 import json
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fastapi import APIRouter
 from sqlmodel import Session, select
 
 from engine.types import NA_PLATE, Event, Track, TrackUpdate, Zone
 from modules.common.geometry import point_in_polygon
-from modules.common.plates import is_known
-from modules.common.runtime import Settings, get_engine
+from modules.common.plates import fuzzy_equal, is_known
+from modules.common.runtime import Settings, clock_scale, get_engine
 
 from . import rules
 from .models import YLViolation
@@ -55,7 +55,15 @@ class _Rec:
     exempt: bool = False
     announced: bool = False
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
+    stop_bbox: tuple[float, float, float, float] | None = None   # where the car stood while counting
     orphaned_ts: float | None = None
+    drove_off: bool = False            # orphan whose car was seen moving away / leaving the zone
+    track_seen_ts: float = 0.0         # last time the record's own track id was seen (orphans)
+    adopted_from: "_Rec | None" = None  # the orphan this record took over (kept while identity is verified)
+    adopted_ts: float = 0.0
+
+# how long after an adoption a contradicting plate read splits the continued record again
+ADOPT_VERIFY_S = 20.0
 
 
 class YellowLineModule:
@@ -71,6 +79,7 @@ class YellowLineModule:
         # counting/violation records whose track vanished; a new track at the same box within
         # yl.reid_window_s takes them over (tracker id churn), otherwise they end
         self._orphans: list[_Rec] = []
+        self._live: dict[int, Track] = {}
         self._cat_cache: dict[str, tuple[float, str | None]] = {}
         self._router: APIRouter | None = None
 
@@ -79,6 +88,7 @@ class YellowLineModule:
         self.services = services
         self.settings = Settings(services)
         self.engine = get_engine(services, [YLViolation])
+        self._scale = clock_scale(services)
 
     def router(self) -> APIRouter:
         if self._router is None:
@@ -164,9 +174,11 @@ class YellowLineModule:
         except Exception:
             zones = []
         pct = float(self.setting("yl.congestion_pct", 60))
-        window = float(self.setting("yl.reid_window_s", rules.REID_WINDOW_S))
+        window = float(self.setting("yl.reid_window_s", rules.REID_WINDOW_S)) * self._scale
+        jitter = rules.JITTER_S * self._scale
         with self._lock:
             live = {t.track_id: t for t in update.tracks}
+            self._live = live
             by_zone = {z.id: z for z in zones}
             plan = []
             seen: set[tuple[int, int, int]] = set()
@@ -179,37 +191,79 @@ class YellowLineModule:
             # records whose track is gone or out of the zone: orphan the timed ones first, so a
             # replacement track in this very frame can already take them over
             ended_ids = {t.track_id for t in update.ended}
+            for o in self._orphans:     # an orphan's own track still alive: it has not been replaced
+                if o.camera_id == cam and o.track_id in live:
+                    o.track_seen_ts = ts
             for key in [k for k in self._recs if k[0] == cam and k not in seen]:
                 rec = self._recs[key]
                 zone = by_zone.get(rec.zone_id)
                 gone = rec.track_id in ended_ids or zone is None
-                if gone or ts - rec.last_in_ts > rules.JITTER_S:
+                if gone or ts - rec.last_in_ts > jitter:
                     if zone is not None and rec.count_start is not None and window > 0:
                         del self._recs[key]
-                        rec.orphaned_ts = rec.last_in_ts
+                        # the re-id window runs from when the track ended: a parked track that was only
+                        # hidden (bus, flicker) stays alive in the tracker for a while before it ends
+                        rec.orphaned_ts = ts if gone else rec.last_in_ts
+                        rec.track_seen_ts = rec.last_ts
+                        lt = live.get(rec.track_id)
+                        last_box = tuple(lt.bbox) if lt is not None else rec.bbox
+                        if rec.stop_bbox is not None:
+                            # seen moving away, or its box is no longer where the car stood
+                            rec.drove_off = rec.moving_since is not None or not rules.same_spot(
+                                rec.stop_bbox, last_box)[0]
+                            rec.bbox = rec.stop_bbox
                         self._orphans.append(rec)
                         continue
                     track = live.get(rec.track_id) or next(
                         (t for t in update.ended if t.track_id == rec.track_id), None)
                     self._finish(update, zone, track, rec, rec.last_in_ts)
+            self._expire_orphans(update, by_zone, cam, ts, window)
             for zone, members, congested, limit in plan:
                 for t in members:
-                    self._step(update, zone, t, (cam, zone.id, t.track_id), ts, congested, limit, window)
-            for rec in [o for o in self._orphans if o.camera_id == cam]:
-                zone = by_zone.get(rec.zone_id)
-                if zone is None or ts - rec.orphaned_ts > window:
-                    self._orphans.remove(rec)
-                    self._finish(update, zone, None, rec, rec.last_in_ts)
+                    self._step(update, zone, t, (cam, zone.id, t.track_id), ts, congested, limit, window, jitter)
+            self._expire_orphans(update, by_zone, cam, ts, window)
 
-    def _adopt(self, rec: _Rec, t: Track, ts: float, window: float, congested: bool) -> bool:
+    def _expire_orphans(self, update: TrackUpdate, by_zone: dict, cam: int, ts: float, window: float) -> None:
+        for rec in [o for o in self._orphans if o.camera_id == cam]:
+            zone = by_zone.get(rec.zone_id)
+            if zone is None or ts - rec.orphaned_ts > window:
+                self._orphans.remove(rec)
+                self._finish(update, zone, None, rec, rec.last_in_ts)
+
+    def _may_adopt(self, o: _Rec, rec: _Rec, t: Track, ts: float, churn: float) -> bool:
+        tp = t.plate.text if t.plate and t.plate.text else NA_PLATE
+        if is_known(o.plate) and is_known(tp) and not fuzzy_equal(o.plate, tp):
+            return False           # a known, different plate is a different car
+        if o.drove_off and t.track_id != o.track_id:
+            # the car left: only tracker id churn (a track born still right after the old one was
+            # lost) may continue it, never a car that parks there later
+            if o.track_id in self._live:
+                return False
+            if t.first_ts - o.track_seen_ts > churn or (
+                    t.stationary_since is not None and t.stationary_since - t.first_ts > churn):
+                return False
+        return True
+
+    def _adopt(self, rec: _Rec, t: Track, ts: float, window: float, congested: bool,
+               churn: float = rules.JITTER_S, update: TrackUpdate | None = None,
+               zone: Zone | None = None) -> bool:
         """Continue an orphaned record of the same (camera, zone) if `t` sits where it stood."""
         best, best_score = None, -1.0
+        evict: list[_Rec] = []
         for o in self._orphans:
             if (o.camera_id, o.zone_id) != (rec.camera_id, rec.zone_id) or ts - o.orphaned_ts > window:
+                continue
+            if not self._may_adopt(o, rec, t, ts, churn):
+                if o.drove_off and update is not None and rules.same_spot(o.bbox, t.bbox)[0]:
+                    evict.append(o)     # its car left and another one stands there: it is over
                 continue
             ok, score = rules.same_spot(o.bbox, t.bbox)
             if ok and score > best_score:
                 best, best_score = o, score
+        for o in evict:
+            if o in self._orphans and o is not best:
+                self._orphans.remove(o)
+                self._finish(update, zone, None, o, o.last_in_ts)
         if best is None:
             return False
         self._orphans.remove(best)
@@ -221,27 +275,84 @@ class YellowLineModule:
         if not congested:
             rec.elapsed += gap
         rec.moving_since = None
+        rec.adopted_from, rec.adopted_ts = best, ts
         rec.plate = new_plate if is_known(new_plate) else best.plate
         if rec.violation_id is not None and rec.plate != best.plate:
             self._update_violation_plate(rec, t)
         return True
 
+    def _duplicate_of_flagged(self, rec: _Rec, t: Track) -> bool:
+        """Another record of this zone already holds an open violation for the car standing here
+        (a ghost / duplicate track of the same car): do not flag it a second time."""
+        tp = t.plate.text if t.plate and t.plate.text else NA_PLATE
+        for o in list(self._recs.values()) + self._orphans:
+            if o is rec or o.violation_id is None or (o.camera_id, o.zone_id) != (rec.camera_id, rec.zone_id):
+                continue
+            if is_known(o.plate) and is_known(tp) and not fuzzy_equal(o.plate, tp):
+                continue
+            if rules.same_spot(o.stop_bbox or o.bbox, tuple(t.bbox))[0] and not (o.drove_off and o.track_id != t.track_id):
+                return True
+        return False
+
+    def _unadopt(self, update: TrackUpdate, zone: Zone, rec: _Rec, ad: _Rec) -> None:
+        """The track that took `ad` over turned out to read a different plate: it is another car.
+        Close the old record where it ended and let this one count from scratch."""
+        self._finish(update, zone, None, ad, ad.last_in_ts)
+        rec.adopted_from = None
+        rec.entered_ts = rec.last_in_ts
+        rec.count_start, rec.elapsed, rec.moving_since = None, 0.0, None
+        rec.violation_id, rec.start_snapshot, rec.announced = None, None, False
+        rec.state, rec.exempt, rec.stop_bbox = "in_zone", False, None
+        rec.plate = NA_PLATE
+
+    def _orphan_unseen_twin(self, rec: _Rec, t: Track, ts: float) -> None:
+        """A new stationary track at the spot of a timed record that has no fresh member (its track
+        id churned while the old record is still inside the jitter window, or it is only reported
+        as hidden) takes that record over: park the old one as an orphan so `_adopt` continues it."""
+        live = getattr(self, "_live", {})
+        for key, o in list(self._recs.items()):
+            if key[:2] != (rec.camera_id, rec.zone_id) or o is rec or o.count_start is None:
+                continue
+            old = live.get(o.track_id)
+            seen_ts = min(o.last_in_ts, old.last_ts) if old is not None else o.last_in_ts
+            if seen_ts >= ts or not rules.same_spot(o.stop_bbox or o.bbox, t.bbox)[0]:
+                continue
+            del self._recs[key]
+            o.orphaned_ts = o.last_ts = o.last_in_ts = seen_ts
+            o.bbox = o.stop_bbox or o.bbox
+            self._orphans.append(o)
+
     def _step(self, update: TrackUpdate, zone: Zone, t: Track, key, ts: float,
-              congested: bool, limit: float, window: float = rules.REID_WINDOW_S) -> None:
+              congested: bool, limit: float, window: float = rules.REID_WINDOW_S,
+              jitter: float = rules.JITTER_S) -> None:
         rec = self._recs.get(key)
         plate = t.plate.text if t.plate and t.plate.text else NA_PLATE
+        if rec is None and t.last_ts != ts:
+            return      # a track that is only reported as hidden never starts a record (ghost of a known car)
         if rec is None:
             rec = _Rec(camera_id=key[0], zone_id=zone.id, track_id=t.track_id, zone_kind=zone.kind,
                        entered_ts=ts, last_ts=ts, last_in_ts=ts, plate=plate)
             self._recs[key] = rec
-        dt = max(0.0, ts - rec.last_ts)
-        rec.last_ts = ts
-        rec.last_in_ts = ts
+        visible = t.last_ts == ts
+        if visible:
+            dt = max(0.0, min(ts - rec.last_ts, window))   # a gap while hidden is credited once it is seen again
+            rec.last_ts = ts
+            rec.last_in_ts = ts
+            rec.bbox = tuple(t.bbox)
+        else:
+            dt = 0.0     # a hidden track (or a ghost of a car that left) must not run a timer
         rec.limit_s = limit
-        rec.bbox = tuple(t.bbox)
-        if rec.count_start is None and t.stationary_since is not None and self._orphans:
-            if self._adopt(rec, t, ts, window, congested):
+        if rec.count_start is None and t.stationary_since is not None and visible:
+            self._orphan_unseen_twin(rec, t, ts)
+        if rec.count_start is None and t.stationary_since is not None and visible and self._orphans:
+            if self._adopt(rec, t, ts, window, congested, jitter, update, zone):
                 dt = 0.0
+        ad = rec.adopted_from
+        if ad is not None:
+            if ts - rec.adopted_ts > ADOPT_VERIFY_S * self._scale:
+                rec.adopted_from = None
+            elif is_known(plate) and is_known(ad.plate) and not fuzzy_equal(plate, ad.plate):
+                self._unadopt(update, zone, rec, ad)
         if plate != rec.plate and (rec.plate == NA_PLATE or is_known(plate)):
             rec.plate = plate
             if rec.violation_id is not None:
@@ -255,9 +366,10 @@ class YellowLineModule:
 
         if t.stationary_since is not None:
             rec.moving_since = None
+            rec.stop_bbox = tuple(t.bbox)
             if rec.count_start is None:
                 rec.count_start = t.stationary_since
-                rec.elapsed = 0.0 if congested else max(0.0, ts - t.stationary_since)
+                rec.elapsed = 0.0 if congested else max(0.0, min(ts, t.last_ts) - t.stationary_since)
                 rec.state = "counting"
                 rec.start_snapshot = self._snap(update, t, zone, "violation_start")
                 if not rec.announced:   # passing traffic stays silent; a car that stops is announced
@@ -269,7 +381,7 @@ class YellowLineModule:
                 rec.elapsed += dt
             if rec.violation_id is None:
                 rec.state = "paused" if congested else "counting"
-                if rec.elapsed > limit:
+                if rec.elapsed > limit and not self._duplicate_of_flagged(rec, t):
                     self._flag(update, zone, t, rec, ts)
             return
 
@@ -277,17 +389,31 @@ class YellowLineModule:
         if rec.count_start is None:
             rec.state = "in_zone"
             return
+        if not visible:
+            return      # no new evidence from a hidden track
         if rec.moving_since is None:
             rec.moving_since = ts
-        if ts - rec.moving_since <= rules.JITTER_S:
+        if ts - rec.moving_since <= jitter:
             if not congested:
                 rec.elapsed += dt
             return
-        end_at = rec.moving_since
-        if rec.violation_id is not None:
-            self._close_violation(update, zone, t, rec, end_at)
+        if window > 0:
+            # It looks like the car drove off, but on small or partly hidden boxes "stationary" can
+            # drop for a few seconds while the car never moved. Park the timed record as an orphan at
+            # the spot where the car stood: if this (or any) track stands there again within the
+            # re-id window it continues the same timer and violation; otherwise it ends at
+            # moving_since as before.
+            held = replace(rec, orphaned_ts=rec.moving_since, last_in_ts=rec.moving_since,
+                           last_ts=rec.moving_since, bbox=rec.stop_bbox or rec.bbox, moving_since=None,
+                           drove_off=not rules.same_spot(rec.stop_bbox or rec.bbox, tuple(t.bbox))[0],
+                           track_seen_ts=ts)
+            self._orphans.append(held)
+            rec.announced = False
+        else:
+            if rec.violation_id is not None:
+                self._close_violation(update, zone, t, rec, rec.moving_since)
         rec.state, rec.count_start, rec.elapsed, rec.moving_since = "in_zone", None, 0.0, None
-        rec.violation_id, rec.start_snapshot = None, None
+        rec.violation_id, rec.start_snapshot, rec.stop_bbox = None, None, None
 
     def _flag(self, update: TrackUpdate, zone: Zone, t: Track, rec: _Rec, ts: float) -> None:
         snap = self._snap(update, t, zone, "violation")

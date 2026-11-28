@@ -52,16 +52,17 @@ const visible = computed(() => {
 const pages = computed(() => Math.max(1, Math.ceil(visible.value.length / size.value)))
 const shown = computed(() => visible.value.slice(page.value * size.value, (page.value + 1) * size.value))
 const cols = computed(() => Math.sqrt(size.value))
+// cameras can disappear (deleted, filtered out): never sit on a page past the end
+watch(pages, (n) => {
+  if (page.value > n - 1) page.value = n - 1
+})
 
-function camSessions(id: number) {
-  return live.openSessions.filter((x) => x.camera_id === id)
-}
 function camSummary(id: number): string[] {
   const out: string[] = []
-  const timers = live.timers[id] ?? []
+  const timers = live.camTimers(id)
   const v = timers.filter((x) => x.state === 'violation').length
   if (s.showYellow && timers.length) out.push(t('wall.sum_timers', { n: timers.length }) + (v ? ` · ${t('wall.sum_viol', { n: v })}` : ''))
-  const ss = camSessions(id)
+  const ss = live.camSessions(id)
   if (s.showParking && ss.length) out.push(`${t('wall.sum_parked', { n: ss.length })} · ${formatKzt(ss.reduce((a, x) => a + x.amount_kzt, 0))}`)
   return out
 }
@@ -101,7 +102,7 @@ function camSummary(id: number): string[] {
           :empty="live.loaded && !live.cameras.length"
           shape="tiles"
           :rows="4"
-          :empty-title="t('wall.no_cameras')"
+          :empty-title="t('wall.no_cameras')" icon="camera"
           :empty-text="t('wall.no_cameras_text')"
           @retry="live.loadCameras()"
         >
@@ -122,10 +123,10 @@ function camSummary(id: number): string[] {
             >
               <LiveFrame
                 :camera="c"
-                :zones="live.zones[c.id] ?? []"
-                :tracks="live.tracks[c.id] ?? []"
-                :timers="live.timers[c.id] ?? []"
-                :sessions="camSessions(c.id)"
+                :zones="live.camZones(c.id)"
+                :tracks="live.camTracks(c.id)"
+                :timers="live.camTimers(c.id)"
+                :sessions="live.camSessions(c.id)"
                 :show-yellow="s.showYellow"
                 :show-parking="s.showParking"
                 :compact="size > 1"
@@ -160,20 +161,22 @@ function camSummary(id: number): string[] {
 
 <style scoped>
 .wall {
-  padding: 10px 16px 24px;
+  padding: 14px 20px 28px;
 }
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
-  margin-bottom: 8px;
+  gap: 8px 12px;
+  margin-bottom: 12px;
 }
 .bar .seg button {
   min-width: 34px;
 }
 .grp .select {
-  min-height: 30px;
+  min-height: var(--control-h-s);
+  padding-top: 4px;
+  padding-bottom: 4px;
   width: auto;
   max-width: 240px;
 }
@@ -183,7 +186,7 @@ function camSummary(id: number): string[] {
   gap: 6px;
 }
 .health {
-  margin-bottom: 10px;
+  margin-bottom: 14px;
 }
 .body {
   display: grid;
@@ -194,7 +197,7 @@ function camSummary(id: number): string[] {
 .tiles {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  gap: 8px;
+  gap: 12px;
 }
 .tile {
   cursor: pointer;
@@ -210,7 +213,7 @@ function camSummary(id: number): string[] {
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 10px;
-  padding: 5px 2px 0;
+  padding: 6px 2px 0;
 }
 .tname {
   font-weight: 650;
@@ -225,13 +228,14 @@ function camSummary(id: number): string[] {
 }
 .rail {
   position: sticky;
-  top: 60px;
-  max-height: calc(100vh - 72px);
+  top: 66px;
+  max-height: calc(100vh - 80px);
   display: flex;
   flex-direction: column;
   border: 1px solid var(--line);
   border-radius: var(--r-m);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 .rail .tabs {
   padding: 0 8px;

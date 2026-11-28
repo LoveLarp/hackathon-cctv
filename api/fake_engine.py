@@ -254,6 +254,7 @@ class FakeEngine(BaseAdapter):
         with self._lock:
             self.sims.pop(camera_id, None)
             self.zones.pop(camera_id, None)
+        self.forget_jpeg(camera_id)
 
     def set_zones(self, camera_id: int, zones: list[Zone]) -> None:
         with self._lock:

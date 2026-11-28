@@ -1,10 +1,11 @@
 """Platform-facing overlay entry point (the renderer itself lives in engine/draw.py).
 
-    draw_overlay(image, zones, tracks, now, extra=None) -> new image
+    draw_overlay(image, zones, tracks, now, extra=None, zone_states=None) -> new image
 
-`extra` is the platform's per-track label map: {(camera_id, track_id): {"text": "1:05/5:00", "state": "counting"}}
-(plain track_id keys are accepted too). Tracks without an extra label that are stationary get a
-"still m:ss" label computed from `now`.
+`extra` is the platform's per-track label map (api/overlay_labels.py):
+{(camera_id, track_id): {"text": "1:05/5:00", "state": "counting"}} (plain track_id keys are accepted too),
+plus an optional "__zones__": {zone_id: state} entry with the paid-space states.
+Only tracks that have a label get a chip; every other car is just a thin box (no plate, no "still" timer).
 """
 from __future__ import annotations
 
@@ -12,6 +13,8 @@ import numpy as np
 
 from engine.draw import draw_overlay as _draw
 from engine.types import Track, Zone
+
+ZONES_KEY = "__zones__"
 
 
 def _labels(tracks: list[Track], now: float, extra: dict | None) -> tuple[dict, dict]:
@@ -25,15 +28,21 @@ def _labels(tracks: list[Track], now: float, extra: dict | None) -> tuple[dict, 
                 labels[t.track_id] = str(e["text"])
             if e.get("state"):
                 states[t.track_id] = str(e["state"])
-        elif isinstance(e, str):
+        elif isinstance(e, str) and e:
             labels[t.track_id] = e
-        elif t.stationary_since is not None and now:
-            s = max(0, int(now - t.stationary_since))
-            labels[t.track_id] = f"still {s // 60}:{s % 60:02d}"
     return labels, states
+
+
+def overlay_info(tracks: list[Track], now: float, extra: dict | None) -> dict:
+    """Keyword arguments for engine.draw.draw_overlay: track labels / states and zone states."""
+    labels, states = _labels(list(tracks), now, extra)
+    zs = (extra or {}).get(ZONES_KEY)
+    return {"track_labels": labels, "track_states": states, "zone_states": dict(zs) if isinstance(zs, dict) else None}
 
 
 def draw_overlay(image: np.ndarray, zones: list[Zone], tracks: list[Track], now: float,
                  extra: dict | None = None, zone_states: dict | None = None) -> np.ndarray:
-    labels, states = _labels(list(tracks), now, extra)
-    return _draw(image, zones, tracks, track_labels=labels, track_states=states, zone_states=zone_states)
+    info = overlay_info(list(tracks), now, extra)
+    if zone_states:
+        info["zone_states"] = {**(info["zone_states"] or {}), **zone_states}
+    return _draw(image, zones, tracks, **info)

@@ -15,7 +15,8 @@ KIND_COLOURS = {
     "gate": (220, 220, 220),
     "boundary": (150, 150, 150),
 }
-STATE_COLOURS = {"counting": (0, 190, 255), "paused": (180, 180, 180), "violation": (40, 40, 230),
+STATE_COLOURS = {"taken": (90, 200, 90), "due": (40, 40, 230),
+                 "counting": (0, 190, 255), "paused": (180, 180, 180), "violation": (40, 40, 230),
                  "occupied": (60, 60, 220), "free": (90, 200, 90), "billable": (40, 40, 230), "grace": (0, 190, 255)}
 
 
@@ -62,20 +63,16 @@ def _fmt(s: float) -> str:
 
 
 def draw_tracks(img: np.ndarray, tracks: list[Track], now: float, extra: dict | None = None) -> None:
-    """`extra` = {(camera_id, track_id): {"text": str, "state": str}} from module live state."""
+    """`extra` = {(camera_id, track_id): {"text": str, "state": str}} from module live state.
+    Thin boxes; a label only for a car a module cares about. Plates are never drawn on the video."""
     extra = extra or {}
     for t in tracks:
         x1, y1, x2, y2 = (int(v) for v in t.bbox)
         info = extra.get((t.camera_id, t.track_id)) or {}
-        col = STATE_COLOURS.get(info.get("state", ""), (255, 255, 255))
-        cv2.rectangle(img, (x1, y1), (x2, y2), col, 2, cv2.LINE_AA)
-        plate = t.plate.text if t.plate else "NA"
-        parts = [f"#{t.track_id}", plate]
-        if t.stationary_since is not None:
-            parts.append(_fmt(now - t.stationary_since))
+        col = STATE_COLOURS.get(info.get("state", ""), (200, 200, 200))
+        cv2.rectangle(img, (x1, y1), (x2, y2), col, 1, cv2.LINE_AA)
         if info.get("text"):
-            parts.append(str(info["text"]))
-        _label(img, " ".join(parts), (x1, max(16, y1 - 2)), col)
+            _label(img, str(info["text"]), (x1, max(16, y1 - 2)), col, 0.45)
 
 
 def draw_overlay(img: np.ndarray, zones: list[Zone], tracks: list[Track], now: float,

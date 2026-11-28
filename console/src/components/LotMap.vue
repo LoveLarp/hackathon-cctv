@@ -5,10 +5,10 @@ import type { SessionDTO, Zone } from '../api/types'
 import { centroid, pointsAttr } from '../lib/zones'
 import { formatClock, formatKzt } from '../lib/format'
 
-// The lot as a plan: each bay is its own polygon from the camera, coloured by state,
-// with the plate and what the car owes written inside.
-const props = defineProps<{ zones: Zone[]; sessions: SessionDTO[]; graceMin: number }>()
-const emit = defineEmits<{ open: [id: number] }>()
+// The lot as a plan: each bay is its own polygon from the camera, coloured by state, with what the car
+// owes written inside. Any bay can be clicked: it opens the space panel (car photo, stats, earlier sessions).
+const props = withDefaults(defineProps<{ zones: Zone[]; sessions: SessionDTO[]; graceMin: number; selected?: number | null }>(), { selected: null })
+const emit = defineEmits<{ select: [zoneId: number] }>()
 const { t } = useI18n()
 
 const spaces = computed(() => props.zones.filter((z) => z.kind === 'space'))
@@ -39,10 +39,12 @@ function size(z: Zone): number {
       v-for="z in spaces"
       :key="z.id"
       class="bay"
-      :class="[`s-${state(z)}`, `tag-${z.params.tag ?? 'regular'}`, { clickable: bySpace.has(z.id) }]"
-      :tabindex="bySpace.has(z.id) ? 0 : -1"
-      @click="bySpace.get(z.id) && emit('open', bySpace.get(z.id)!.id)"
-      @keydown.enter="bySpace.get(z.id) && emit('open', bySpace.get(z.id)!.id)"
+      :class="[`s-${state(z)}`, `tag-${z.params.tag ?? 'regular'}`, { sel: selected === z.id }]"
+      tabindex="0"
+      role="button"
+      :aria-label="`${t('pk.space')} ${z.label}`"
+      @click="emit('select', z.id)"
+      @keydown.enter="emit('select', z.id)"
     >
       <title>{{ z.label }}</title>
       <polygon :points="pointsAttr(z.polygon)" />
@@ -74,24 +76,25 @@ function size(z: Zone): number {
   border-radius: var(--r-m);
 }
 .bay polygon {
-  fill: rgb(245 243 238 / 0.05);
-  stroke: rgb(245 243 238 / 0.7);
+  fill: rgb(var(--on-frame-rgb) / 0.05);
+  stroke: rgb(var(--on-frame-rgb) / 0.7);
   stroke-width: 2;
 }
 .bay.s-taken polygon {
-  fill: rgb(46 122 71 / 0.45);
+  fill: rgb(var(--frame-ok-rgb) / 0.45);
   stroke: var(--frame-ok);
 }
 .bay.s-due polygon {
-  fill: rgb(181 53 42 / 0.45);
+  fill: rgb(var(--frame-due-rgb) / 0.45);
   stroke: var(--frame-due);
 }
-.bay.clickable {
+.bay {
   cursor: pointer;
 }
-.bay.clickable:hover polygon,
-.bay:focus-visible polygon {
-  stroke: var(--accent);
+.bay:hover polygon,
+.bay:focus-visible polygon,
+.bay.sel polygon {
+  stroke: var(--frame-accent);
   stroke-width: 4;
 }
 .bay:focus {

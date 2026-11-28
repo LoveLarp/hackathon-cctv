@@ -11,7 +11,9 @@ withDefaults(defineProps<{
   rows?: number
   emptyTitle?: string
   emptyText?: string
-}>(), { shape: 'rows', rows: 6 })
+  /** Icon of the empty state; defaults to a neutral one. */
+  icon?: string
+}>(), { shape: 'rows', rows: 6, icon: 'search' })
 const emit = defineEmits<{ retry: [] }>()
 const { t } = useI18n()
 </script>
@@ -27,16 +29,24 @@ const { t } = useI18n()
     <div v-else class="skeleton sb-frame" />
   </div>
   <div v-else-if="error" class="sb-msg sb-error" role="alert">
-    <p class="sb-title">{{ t('state.error_title') }}</p>
-    <p class="sb-text">{{ error === 'network' ? t('state.network') : error }}</p>
-    <button class="btn btn-s" type="button" @click="emit('retry')">
-      <Icon name="refresh" :size="14" />{{ t('state.retry') }}
-    </button>
+    <span class="sb-icon" aria-hidden="true"><Icon name="alerts" :size="20" /></span>
+    <div class="sb-body">
+      <p class="sb-title">{{ t('state.error_title') }}</p>
+      <p class="sb-text">{{ error === 'network' ? t('state.network') : error }}</p>
+      <div class="sb-actions">
+        <button class="btn btn-s" type="button" @click="emit('retry')">
+          <Icon name="refresh" :size="14" />{{ t('state.retry') }}
+        </button>
+      </div>
+    </div>
   </div>
-  <div v-else-if="empty" class="sb-msg">
-    <p class="sb-title">{{ emptyTitle ?? t('state.empty_title') }}</p>
-    <p v-if="emptyText" class="sb-text">{{ emptyText }}</p>
-    <slot name="empty-action" />
+  <div v-else-if="empty" class="sb-msg sb-empty">
+    <span class="sb-icon" aria-hidden="true"><Icon :name="icon" :size="20" /></span>
+    <div class="sb-body">
+      <p class="sb-title">{{ emptyTitle ?? t('state.empty_title') }}</p>
+      <p v-if="emptyText" class="sb-text">{{ emptyText }}</p>
+      <div v-if="$slots['empty-action']" class="sb-actions"><slot name="empty-action" /></div>
+    </div>
   </div>
   <slot v-else />
 </template>
@@ -70,25 +80,52 @@ const { t } = useI18n()
 }
 .sb-msg {
   display: flex;
-  flex-direction: column;
   align-items: flex-start;
-  gap: 6px;
-  padding: 20px 16px;
-  border: 1px dashed var(--line-strong);
+  gap: 14px;
+  padding: 22px 20px;
+  border: 1px solid var(--line);
   border-radius: var(--r-m);
+  background: var(--surface);
+}
+.sb-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.sb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 .sb-title {
   font-weight: 650;
+  font-size: var(--fs-l);
 }
 .sb-text {
   color: var(--muted);
-  max-width: 60ch;
+  max-width: 62ch;
+}
+.sb-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
 }
 .sb-error {
-  border-style: solid;
-  border-color: var(--due);
+  border-color: transparent;
+  background: var(--due-soft);
 }
-.sb-error .sb-title {
+.sb-error .sb-icon {
+  background: var(--surface);
   color: var(--due);
+}
+.sb-error .sb-text {
+  color: var(--ink-2);
 }
 </style>

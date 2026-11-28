@@ -28,14 +28,26 @@ from sqlmodel import Session, select
 
 from engine.types import NA_PLATE, Event, Track, TrackUpdate, Zone
 from modules.common.geometry import bottom_half_overlap, segments_intersect, side_of_line
+from modules.yellow_line.rules import same_spot
 from modules.common.plates import fuzzy_equal, is_known
-from modules.common.runtime import Settings, get_engine
+from modules.common.runtime import Settings, clock_scale, get_engine
 
 from . import tariff as tariff_engine
 from .models import PKConfig, PKSession
 
 GATE_MERGE_S = 600.0
 RECENT_CLOSED_S = 900.0
+# a stationary track that appears in an occupied space continues the session (tracker id churn)
+# only if it stood still from (almost) the moment it appeared: a car that drove in is a new car
+CHURN_BIRTH_S = 3.0
+# after the occupant was hidden this long, a confident read of a different plate means another car
+# took the spot: the session splits at the gap
+SWAP_GAP_S = 3.0
+SWAP_MIN_CONF = 0.6
+SWAP_WINDOW_S = 8.0       # a swap is only believed this long after the occupant is seen again
+SWAP_MIN_READS = 2        # ... and only when this many consecutive frames agree on the new plate
+ZONE_GONE_GRACE_S = 5.0   # a space zone must be missing this long before the tick closes its session
+GATE_MARGIN_FRAC = 0.15   # gate hysteresis: the anchor must be this many box heights past the line
 
 
 @dataclass
@@ -45,7 +57,19 @@ class _Space:
     occupied: bool = False
     session_id: int | None = None
     track_id: int | None = None
-    last_present_ts: float | None = None
+    last_present_ts: float | None = None   # last frame the occupant track (seen or briefly hidden) was here
+    last_seen_ts: float | None = None      # last real sighting of the occupant: the exit time
+    last_box: tuple[float, float, float, float] | None = None
+    occupant_left: bool = False            # the occupant was last seen moving: it drove off
+    ignore_track: int | None = None        # closed by hand while still standing: don't reopen for it
+    ignore_box: tuple[float, float, float, float] | None = None  # ... nor for a re-id'd successor born still there
+    ignore_plate: str = NA_PLATE           # the plate of the session closed by hand
+    ignore_seen: float | None = None       # last time the ignored car (or its successor) was here
+    swap_plate: str | None = None          # candidate "new" plate after a gap, and how many frames agreed
+    swap_n: int = 0
+    zone_gone_since: float | None = None   # tick: first time the zone was missing from the camera's zones
+    gap_start: float | None = None         # the occupant's last sighting before its latest long gap
+    gap_end: float | None = None           # when it was seen again
 
 
 @dataclass
@@ -70,7 +94,8 @@ class ParkingModule:
         self._lock = threading.RLock()
         self._spaces: dict[tuple[int, int], _Space] = {}
         self._pre: list[_Pre] = []
-        self._gate_prev: dict[tuple[int, int, int], tuple[float, float]] = {}
+        # (camera, gate, track) → (confirmed side of the line: -1/+1, anchor when that side was confirmed)
+        self._gate_prev: dict[tuple[int, int, int], tuple[int, tuple[float, float]]] = {}
         self._last_update: dict[int, TrackUpdate] = {}
         self._cameras_seen: set[int] = set()
         self._tariff: dict = dict(tariff_engine.DEFAULT_TARIFF)
@@ -82,6 +107,7 @@ class ParkingModule:
         self.services = services
         self.settings = Settings(services)
         self.engine = get_engine(services, [PKSession, PKConfig])
+        self._scale = clock_scale(services)
         with Session(self.engine) as s:
             row = s.get(PKConfig, "tariff")
             if row:
@@ -103,6 +129,60 @@ class ParkingModule:
     def on_tick(self, now: float) -> None:
         with self._lock:
             self._pre = [p for p in self._pre if now - p.ts <= GATE_MERGE_S]
+            self._tick_zones(now)
+
+    # ------------------------------------------------------------------ zone / camera removal
+    def zones_changed(self, camera_id: int, zones: list[Zone]) -> None:
+        """Platform hook: the camera's zones were edited. Sessions on spaces that no longer exist end."""
+        if self.services is None:
+            return
+        with self._lock:
+            self._close_missing(camera_id, {z.id for z in zones if z.kind == "space"}, self.services.now())
+
+    def camera_removed(self, camera_id: int) -> None:
+        """Platform hook: the camera was deleted or no longer runs this module."""
+        if self.services is None:
+            return
+        with self._lock:
+            self._close_missing(camera_id, set(), self.services.now())
+
+    def _close_missing(self, cam: int, alive: set[int], now: float) -> None:
+        for key in [k for k in self._spaces if k[0] == cam and k[1] not in alive]:
+            sp = self._spaces.pop(key)
+            if sp.session_id is not None:
+                self._close_gone(sp, now)
+
+    def _close_gone(self, sp: _Space, now: float) -> None:
+        sid = sp.session_id
+        exit_ts = min(now, sp.last_seen_ts) if sp.last_seen_ts else now
+        with Session(self.engine) as s:
+            r = s.get(PKSession, sid)
+            if r is None or r.exit_ts is not None:
+                return
+            self.close_session(s, r, exit_ts, "zone_removed", None)
+            s.commit()
+            plate, amount, zid, cam = r.plate, r.amount_kzt, r.space_zone_id, r.camera_id
+        self._emit("session_close", cam, now, zid, None, plate,
+                   {"session_id": sid, "amount_kzt": amount, "closed_by": "zone_removed"})
+
+    def _tick_zones(self, now: float) -> None:
+        """Cameras that stopped sending frames never reach on_update: notice vanished space zones here."""
+        for cam in {k[0] for k, sp in self._spaces.items() if sp.session_id is not None}:
+            try:
+                alive = {z.id for z in self.services.zones(cam) if z.kind == "space"}
+            except Exception:
+                continue
+            for key, sp in list(self._spaces.items()):
+                if key[0] != cam or sp.session_id is None:
+                    continue
+                if key[1] in alive:
+                    sp.zone_gone_since = None
+                    continue
+                if sp.zone_gone_since is None:
+                    sp.zone_gone_since = now
+                if now - sp.zone_gone_since >= ZONE_GONE_GRACE_S * self._scale:
+                    del self._spaces[key]
+                    self._close_gone(sp, now)
 
     def live_state(self, camera_id: int | None) -> dict:
         if self.services is None:
@@ -161,6 +241,9 @@ class ParkingModule:
             "state": tariff_engine.state(self._tariff, r.entry_ts, end, closed),
             "category": r.category, "amount_kzt": amt, "entry_snapshot_id": r.entry_snapshot_id,
             "exit_snapshot_id": r.exit_snapshot_id, "global_id": r.global_id,
+            # the photo taken at the space itself (its car crop is the car standing there), the tracker id
+            # of the occupant (the overlay puts the amount on that box) and what closed the session
+            "space_snapshot_id": r.space_snapshot_id, "track_id": r.track_id, "closed_by": r.closed_by,
         }
 
     def _emit(self, type_: str, camera_id: int, ts: float, zone_id: int | None, track: Track | None,
@@ -202,14 +285,17 @@ class ParkingModule:
             return
         cam = update.frame.camera_id
         ts = update.frame.ts
+        zones_ok = True
         try:
             zones = self.services.zones(cam)
         except Exception:
-            zones = []
+            zones, zones_ok = [], False
         spaces = [z for z in zones if z.kind == "space"]
         gates = [z for z in zones if z.kind == "gate" and len(z.polygon) >= 2]
         with self._lock:
             self._cameras_seen.add(cam)
+            if zones_ok:
+                self._close_missing(cam, {z.id for z in spaces}, ts)
             if spaces or gates:
                 self._last_update[cam] = update
             if spaces:
@@ -220,8 +306,9 @@ class ParkingModule:
     def _spaces_step(self, update: TrackUpdate, spaces: list[Zone], ts: float) -> None:
         cam = update.frame.camera_id
         thr_default = float(self.setting("pk.overlap_threshold", 0.35))
-        occupy_s = float(self.setting("pk.occupy_s", 10))
-        free_s = float(self.setting("pk.free_s", 10))
+        occupy_s = float(self.setting("pk.occupy_s", 10)) * self._scale
+        free_s = float(self.setting("pk.free_s", 10)) * self._scale
+        churn_s = CHURN_BIRTH_S * self._scale
         # each track belongs to at most one space: the one its box bottom overlaps most
         members: dict[int, list[Track]] = {z.id: [] for z in spaces}
         for t in update.tracks:
@@ -240,33 +327,141 @@ class ParkingModule:
             if sp is None:
                 sp = self._spaces[key] = _Space(cam, z.id)
             here = members[z.id]
+            self._update_ignore(sp, here, ts, free_s, churn_s)
             if not sp.occupied:
-                ready = [t for t in here if t.stationary_since is not None and ts - t.stationary_since >= occupy_s]
+                ready = [t for t in here if t.stationary_since is not None and ts - t.stationary_since >= occupy_s
+                         and not self._ignored(sp, t)]
                 if ready:
                     t = min(ready, key=lambda x: x.stationary_since)
                     self._occupy(update, z, sp, t, ts)
                 continue
             if sp.last_present_ts is None:
                 sp.last_present_ts = ts
-            if here:
+            occupant = next((t for t in here if t.track_id == sp.track_id), None)
+            if occupant is None and not sp.occupant_left:
+                occupant = self._churn_successor(sp, here, ts, free_s, churn_s)
+                if occupant is not None:   # tracker re-assigned an id while the car stood still
+                    sp.track_id = occupant.track_id
+            if occupant is not None:
                 sp.last_present_ts = ts
-                occupant = next((t for t in here if t.track_id == sp.track_id), None)
-                if occupant is None:   # tracker re-assigned an id while the car stood still
-                    still = [t for t in here if t.stationary_since is not None]
-                    if still:
-                        occupant = still[0]
-                        sp.track_id = occupant.track_id
-                if occupant is not None and sp.session_id is not None:
+                if occupant.last_ts == ts and sp.last_seen_ts is not None \
+                        and ts - sp.last_seen_ts >= SWAP_GAP_S * self._scale:
+                    sp.gap_start, sp.gap_end = sp.last_seen_ts, ts
+                    sp.swap_plate, sp.swap_n = None, 0
+                if sp.gap_end is not None and ts - sp.gap_end > SWAP_WINDOW_S * self._scale:
+                    sp.gap_start = sp.gap_end = sp.swap_plate = None   # too late: the gap proves nothing now
+                    sp.swap_n = 0
+                if occupant.last_ts == ts and self._swapped(sp, occupant, ts):
+                    # another car on the spot under the old track id: close at the gap, reopen
+                    gap_start, gap_end = sp.gap_start, sp.gap_end
+                    sp.last_seen_ts = gap_start
+                    self._free(update, z, sp, ts)
+                    self._occupy(update, z, sp, occupant, ts, entry=gap_end)
+                    continue
+                sp.last_seen_ts = max(sp.last_seen_ts or 0.0, occupant.last_ts)
+                if occupant.last_ts == ts:
+                    sp.last_box = tuple(occupant.bbox)
+                    sp.occupant_left = occupant.stationary_since is None and ts - occupant.first_ts > churn_s
+                if sp.session_id is not None:
                     self._refresh_plate(sp.session_id, occupant, ts)
-            elif ts - sp.last_present_ts >= free_s:
+                continue
+            # the occupant is gone. Another car that parks here is a new session: close this one now
+            other = [t for t in here if t.stationary_since is not None and not self._ignored(sp, t)]
+            if (other and sp.occupant_left) or ts - sp.last_present_ts >= free_s:
                 self._free(update, z, sp, ts)
+                if other:
+                    ready = [t for t in other if ts - t.stationary_since >= occupy_s]
+                    if ready:
+                        self._occupy(update, z, sp, min(ready, key=lambda x: x.stationary_since), ts)
 
-    def _occupy(self, update: TrackUpdate, z: Zone, sp: _Space, t: Track, ts: float) -> None:
+    @staticmethod
+    def _ignored(sp: _Space, t: Track) -> bool:
+        return sp.ignore_track is not None and t.track_id == sp.ignore_track
+
+    @staticmethod
+    def _update_ignore(sp: _Space, here: list[Track], ts: float, free_s: float, churn_s: float) -> None:
+        """The car closed by hand may come back under a new tracker id (born still at its spot):
+        that successor is ignored too. The ignore ends once the space has been empty for free_s."""
+        if sp.ignore_track is None:
+            return
+        hit = next((t for t in here if t.track_id == sp.ignore_track), None)
+        if hit is None and sp.ignore_box is not None:
+            hit = next((t for t in here if t.stationary_since is not None
+                        and not (t.plate and is_known(t.plate.text) and is_known(sp.ignore_plate)
+                                 and not fuzzy_equal(t.plate.text, sp.ignore_plate))
+                        and t.stationary_since - t.first_ts <= churn_s
+                        and same_spot(sp.ignore_box, tuple(t.bbox))[0]), None)
+            if hit is not None:
+                sp.ignore_track = hit.track_id
+        if hit is not None and is_known(sp.ignore_plate) and hit.plate and is_known(hit.plate.text) \
+                and not fuzzy_equal(hit.plate.text, sp.ignore_plate):
+            sp.ignore_track = sp.ignore_box = sp.ignore_seen = None   # another car (known other plate)
+            return
+        if hit is not None:
+            sp.ignore_seen = ts
+            sp.ignore_box = tuple(hit.bbox)
+        elif sp.ignore_seen is None:
+            sp.ignore_seen = ts
+        elif ts - sp.ignore_seen >= free_s:
+            sp.ignore_track = sp.ignore_box = sp.ignore_seen = None
+
+    def _swapped(self, sp: _Space, t: Track, ts: float | None = None) -> bool:
+        """After a long gap the occupant reads confidently as a different plate than the session's."""
+        if sp.gap_end is None or sp.session_id is None or not t.plate or not is_known(t.plate.text) \
+                or float(t.plate.conf) < SWAP_MIN_CONF:
+            sp.swap_plate, sp.swap_n = None, 0
+            return False
+        with Session(self.engine) as s:
+            r = s.get(PKSession, sp.session_id)
+            if r is None or r.plate_manual or not is_known(r.plate) or r.entry_ts > sp.gap_start:
+                return False
+            if fuzzy_equal(t.plate.text, r.plate) or t.plate.text == r.plate:
+                sp.swap_plate, sp.swap_n = None, 0     # back to the session's plate: same car
+                return False
+        # one confident misread is not a different car: several frames in a row must agree
+        if sp.swap_plate is not None and t.plate.text == sp.swap_plate:
+            sp.swap_n += 1
+        else:
+            sp.swap_plate, sp.swap_n = t.plate.text, 1
+        return sp.swap_n >= SWAP_MIN_READS
+
+    def _churn_successor(self, sp: _Space, here: list[Track], ts: float, free_s: float,
+                         churn_s: float) -> Track | None:
+        """A new stationary track standing where the occupant stood, born still, with no plate that
+        contradicts the session's plate: the same car under a new tracker id."""
+        ref = sp.last_box
+        session_plate = None
+        if sp.session_id is not None:
+            with Session(self.engine) as s:
+                r = s.get(PKSession, sp.session_id)
+                session_plate = r.plate if r is not None else None
+        best, best_score = None, -1.0
+        for t in here:
+            if t.stationary_since is None or t.stationary_since - t.first_ts > churn_s:
+                continue
+            if sp.last_seen_ts is not None and t.first_ts - sp.last_seen_ts > free_s:
+                continue
+            plate = t.plate.text if t.plate and t.plate.text else NA_PLATE
+            if is_known(plate) and is_known(session_plate) and not fuzzy_equal(plate, session_plate):
+                continue
+            if ref is not None:
+                ok, score = same_spot(ref, tuple(t.bbox))
+                if not ok:
+                    continue
+            else:
+                score = 0.0
+            if score > best_score:
+                best, best_score = t, score
+        return best
+
+    def _occupy(self, update: TrackUpdate, z: Zone, sp: _Space, t: Track, ts: float,
+                entry: float | None = None) -> None:
         cam = update.frame.camera_id
         plate = t.plate.text if t.plate and t.plate.text else NA_PLATE
         conf = float(t.plate.conf) if t.plate and is_known(plate) else 0.0
         snap = self._snap(update, t, z, "space_occupied")
-        entry = t.stationary_since if t.stationary_since is not None else ts
+        if entry is None:
+            entry = t.stationary_since if t.stationary_since is not None else ts
         attrs = t.attrs
         r = PKSession(
             plate=plate, plate_conf=conf, vehicle_cls=t.cls.value, body=attrs.body.value if attrs else "unknown",
@@ -285,6 +480,9 @@ class ParkingModule:
             sid = r.id
             plate, cat = r.plate, r.category
         sp.occupied, sp.session_id, sp.track_id, sp.last_present_ts = True, sid, t.track_id, ts
+        sp.last_seen_ts, sp.last_box, sp.occupant_left = t.last_ts, tuple(t.bbox), False
+        sp.gap_start = sp.gap_end = sp.swap_plate = None
+        sp.swap_n = 0
         self._emit("space_occupied", cam, ts, z.id, t, plate, {"space_label": z.label, "session_id": sid}, [snap])
         self._emit("session_open", cam, ts, z.id, t, plate,
                    {"session_id": sid, "space_label": z.label, "category": cat,
@@ -302,13 +500,15 @@ class ParkingModule:
             r.global_id = pre.global_id
 
     def _take_pre(self, plate: str, global_id: str | None, at: float) -> _Pre | None:
+        cands = [p for p in self._pre if 0 <= at - p.ts <= GATE_MERGE_S]
         best = None
-        for p in self._pre:
-            if not (0 <= at - p.ts <= GATE_MERGE_S):
-                continue
-            if (global_id and p.global_id == global_id) or fuzzy_equal(plate, p.plate):
-                if best is None or p.ts > best.ts:
-                    best = p
+        if global_id:
+            best = max((p for p in cands if p.global_id == global_id), key=lambda p: p.ts, default=None)
+        if best is None and is_known(plate):
+            best = max((p for p in cands if p.plate == plate), key=lambda p: p.ts, default=None)
+            if best is None:
+                fuzzy = [p for p in cands if fuzzy_equal(plate, p.plate)]
+                best = fuzzy[0] if len(fuzzy) == 1 else None
         if best is not None:
             self._pre.remove(best)
         return best
@@ -338,7 +538,7 @@ class ParkingModule:
 
     def _free(self, update: TrackUpdate, z: Zone, sp: _Space, ts: float) -> None:
         cam = update.frame.camera_id
-        exit_ts = sp.last_present_ts or ts
+        exit_ts = sp.last_seen_ts or sp.last_present_ts or ts
         snap = self._snap(update, None, z, "space_freed")
         sid = sp.session_id
         plate, amount = NA_PLATE, 0
@@ -354,6 +554,9 @@ class ParkingModule:
                         closed_now = True
                     amount = r.amount_kzt
         sp.occupied, sp.session_id, sp.track_id, sp.last_present_ts = False, None, None, None
+        sp.last_seen_ts, sp.last_box, sp.occupant_left = None, None, False
+        sp.gap_start = sp.gap_end = sp.swap_plate = None
+        sp.swap_n = 0
         self._emit("space_freed", cam, ts, z.id, None, plate, {"space_label": z.label, "session_id": sid}, [snap])
         if closed_now:
             self._emit("session_close", cam, ts, z.id, None, plate,
@@ -367,14 +570,24 @@ class ParkingModule:
             params = g.params or {}
             direction = params.get("direction", "both")
             in_right = params.get("in_side", "right") == "right"
+            seg_len = max(1.0, ((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** 0.5)
             for t in update.tracks:
+                if t.last_ts != ts:
+                    continue          # a hidden track reported at its last box has not moved
                 key = (cam, g.id, t.track_id)
                 cur = t.anchor
-                prev = self._gate_prev.get(key)
-                self._gate_prev[key] = cur
-                if prev is None or not segments_intersect(prev, cur, a, b):
+                # hysteresis: a side only counts once the anchor is clearly past the line, so a car
+                # waiting on the line at a barrier (box jitter) does not count again and again
+                dist = side_of_line(cur, a, b) / seg_len
+                margin = max(4.0, GATE_MARGIN_FRAC * (t.bbox[3] - t.bbox[1]))
+                if abs(dist) < margin:
                     continue
-                now_right = side_of_line(cur, a, b) > 0
+                side = 1 if dist > 0 else -1
+                prev = self._gate_prev.get(key)
+                self._gate_prev[key] = (side, cur)
+                if prev is None or prev[0] == side or not segments_intersect(prev[1], cur, a, b):
+                    continue
+                now_right = side > 0
                 inbound = now_right == in_right
                 if direction == "in" and not inbound or direction == "out" and inbound:
                     continue
@@ -406,23 +619,33 @@ class ParkingModule:
             self._emit("session_close", cam, ts, g.id, t, plate,
                        {"session_id": sid, "amount_kzt": amount, "closed_by": "gate"}, [snap])
 
-    def _gate_out(self, plate: str, global_id: str | None, ts: float, snap: int | None):
-        def match(r: PKSession) -> bool:
-            return bool(global_id and r.global_id == global_id) or fuzzy_equal(plate, r.plate)
+    @staticmethod
+    def _best_match(rows: list[PKSession], plate: str, global_id: str | None) -> PKSession | None:
+        """Exact identity first (global id, then exact plate); a fuzzy plate match only when it is
+        unique, so a misread cannot close a fleet neighbour's session (123ABC02 vs 124ABC02)."""
+        if global_id:
+            by_gid = [r for r in rows if r.global_id == global_id]
+            if by_gid:
+                return max(by_gid, key=lambda x: x.entry_ts)
+        if not is_known(plate):
+            return None
+        exact = [r for r in rows if r.plate == plate]
+        if exact:
+            return max(exact, key=lambda x: x.entry_ts)
+        fuzzy = [r for r in rows if fuzzy_equal(plate, r.plate)]
+        return fuzzy[0] if len(fuzzy) == 1 else None
 
+    def _gate_out(self, plate: str, global_id: str | None, ts: float, snap: int | None):
         with Session(self.engine) as s:
             open_rows = [r for r in s.exec(select(PKSession).where(PKSession.exit_ts == None)).all()  # noqa: E711
-                         if match(r) and r.entry_ts <= ts]
-            if open_rows:
-                r = max(open_rows, key=lambda x: x.entry_ts)
-                self.close_session(s, r, ts, "gate", snap)
-                s.commit()
-                return r.id, r.amount_kzt
-            recent = [r for r in s.exec(select(PKSession).where(
-                PKSession.exit_ts >= ts - GATE_MERGE_S, PKSession.exit_ts <= ts,
-                PKSession.closed_by == "space")).all() if match(r)]
-            if recent:
-                r = max(recent, key=lambda x: x.exit_ts)
+                         if r.entry_ts <= ts]
+            r = self._best_match(open_rows, plate, global_id)
+            if r is None:
+                recent = s.exec(select(PKSession).where(
+                    PKSession.exit_ts >= ts - GATE_MERGE_S, PKSession.exit_ts <= ts,
+                    PKSession.closed_by == "space")).all()
+                r = self._best_match(list(recent), plate, global_id)
+            if r is not None:
                 self.close_session(s, r, ts, "gate", snap)
                 s.commit()
                 return r.id, r.amount_kzt
@@ -449,7 +672,12 @@ class ParkingModule:
                 s.refresh(r)
                 for sp in self._spaces.values():
                     if sp.session_id == sid:
-                        sp.session_id = None
+                        # the space is free again; the car that is still standing there (if any)
+                        # must not reopen a session, but the next car must
+                        sp.ignore_track = sp.track_id
+                        sp.ignore_box, sp.ignore_seen, sp.ignore_plate = sp.last_box, None, r.plate
+                        sp.occupied, sp.session_id, sp.track_id, sp.last_present_ts = False, None, None, None
+                        sp.last_seen_ts, sp.last_box, sp.occupant_left = None, None, False
                 self._emit("session_close", r.camera_id, now, r.space_zone_id, None, r.plate,
                            {"session_id": sid, "amount_kzt": r.amount_kzt, "closed_by": "manual"}, [snap])
             s.expunge(r)

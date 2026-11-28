@@ -62,14 +62,47 @@ export const useSession = defineStore('session', () => {
 
   async function login(username: string, password: string): Promise<void> {
     const r = await api.login(username, password)
+    try {
+      sessionStorage.removeItem('console.noAutoLogin')
+    } catch {
+      /* storage blocked */
+    }
     setSession(r.token, r.user)
     user.value = r.user
     if (r.user.language && r.user.language !== lang.value) setLang(r.user.language, false)
   }
 
+  // On the server's own computer the console signs in by itself (no admin password). After an
+  // explicit logout we stop doing that until a manual login, so "Log out" still works.
+  const NO_AUTO = 'console.noAutoLogin'
+  let autoTried = false
+  async function tryLocalLogin(): Promise<boolean> {
+    if (autoTried || !api.localLogin) return false
+    autoTried = true
+    try {
+      if (sessionStorage.getItem(NO_AUTO)) return false
+    } catch {
+      /* storage blocked */
+    }
+    try {
+      const r = await api.localLogin()
+      setSession(r.token, r.user)
+      user.value = r.user
+      if (r.user.language && r.user.language !== lang.value) setLang(r.user.language, false)
+      return true
+    } catch {
+      return false   // another computer on the LAN: the password form stays
+    }
+  }
+
   function logout(): void {
     setSession(null, null)
     user.value = null
+    try {
+      sessionStorage.setItem(NO_AUTO, '1')
+    } catch {
+      /* storage blocked */
+    }
   }
 
   function setLang(l: Lang, remember = true): void {
@@ -89,6 +122,6 @@ export const useSession = defineStore('session', () => {
 
   return {
     user, lang, theme, moduleView, needsSetup, loggedIn, isAdmin, canAct, showYellow, showParking,
-    checkSetup, login, logout, setLang, setupDone,
+    checkSetup, login, logout, setLang, setupDone, tryLocalLogin,
   }
 })

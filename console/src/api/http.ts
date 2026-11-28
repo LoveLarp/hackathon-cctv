@@ -65,6 +65,7 @@ export const httpApi: Api = {
   setupStatus: () => get('/api/setup/status'),
   setup: (b) => post('/api/setup', b),
   login: (username, password) => post('/api/login', { username, password }),
+  localLogin: () => post('/api/login/local'),
   updateMe: (b) => put('/api/users/me', b),
 
   listUsers: () => get('/api/users'),
@@ -80,12 +81,20 @@ export const httpApi: Api = {
   updateCamera: (id, b) => put(`/api/cameras/${id}`, b),
   deleteCamera: (id) => del(`/api/cameras/${id}`),
   testCamera: (b) => post('/api/cameras/test', b),
+  uploadCameraVideo: (file) => {
+    const f = new FormData()
+    f.append('video', file)
+    return request('POST', '/api/cameras/upload-video', undefined, f)
+  },
   presets: () => get('/api/cameras/presets'),
   discover: () => post('/api/cameras/discover'),
   groups: () => get('/api/camera-groups'),
-  snapshotUrl: (id) => authUrl(`/api/cameras/${id}/snapshot`, { t: Math.floor(Date.now() / 5000) }),
+  snapshotUrl: (id, nonce) => authUrl(`/api/cameras/${id}/snapshot`, { t: nonce ?? Math.floor(Date.now() / 5000) }),
   // Raw stream: the console draws zones, tags and timers itself so they follow the selected language.
-  frameSource: (id) => ({ kind: 'img', url: authUrl(`/api/cameras/${id}/stream`, { overlay: 0 }) }),
+  frameSource: (id, o) => ({
+    kind: 'img',
+    url: authUrl(`/api/cameras/${id}/stream`, { overlay: 0, max_width: o?.maxWidth, fps: o?.fps, r: o?.retry || undefined }),
+  }),
 
   getZones: (id) => get(`/api/cameras/${id}/zones`),
   putZones: (id, zones) => put(`/api/cameras/${id}/zones`, zones),

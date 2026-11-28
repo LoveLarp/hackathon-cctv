@@ -94,3 +94,18 @@ def test_api_keys(api):
     assert k.get("/api/cameras", headers={"X-API-Key": key}).status_code == 401
     ingest = api.post("/api/api-keys", json={"name": "ingest", "scope": "ingest"}).json()["key"]
     assert k.post("/api/cameras", json=CAMERA, headers={"X-API-Key": ingest}).status_code == 201
+
+
+def test_localhost_signs_in_without_password_but_lan_does_not(app, api):
+    from fastapi.testclient import TestClient
+
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        r = local.post("/api/login/local")
+        assert r.status_code == 200 and r.json()["user"]["role"] == "admin"
+        tok = r.json()["token"]
+        assert local.get("/api/cameras", headers={"Authorization": f"Bearer {tok}"}).status_code == 200
+    with TestClient(app, client=("192.168.1.50", 50000)) as lan:
+        assert lan.post("/api/login/local").status_code == 403
+    api.put("/api/settings", json={"auth": {"local_auto_login": False}})
+    with TestClient(app, client=("127.0.0.1", 50000)) as local:
+        assert local.post("/api/login/local").status_code == 403

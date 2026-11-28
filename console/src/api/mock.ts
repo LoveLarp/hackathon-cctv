@@ -220,6 +220,7 @@ function openSession(cid: number, z: Zone, c: SimCar, entry: number): SessionDTO
     cls: c.car.cls, body: c.car.body, colour: c.car.colour, space_zone_id: z.id, space_label: z.label, camera_id: cid,
     entry_ts: entry, exit_ts: null, duration_s: 0, state: 'grace', category: category(c.car.plate), amount_kzt: 0,
     entry_snapshot_id: snap, exit_snapshot_id: null, global_id: c.car.plate === 'NA' ? null : `g-${c.car.plate}`,
+    space_snapshot_id: snap, track_id: c.track_id, closed_by: null,
   }
   refreshSession(s, entry)
   sessions.push(s)
@@ -235,8 +236,9 @@ function refreshSession(s: SessionDTO, t: number): void {
   else s.state = s.duration_s > tariff.grace_min * 60 ? 'billable' : 'grace'
 }
 
-function closeSession(s: SessionDTO, t: number, c?: { track_id: number; car: SeedCar; bbox: SnapMeta['bbox'] }): void {
+function closeSession(s: SessionDTO, t: number, c?: { track_id: number; car: SeedCar; bbox: SnapMeta['bbox'] }, by = 'space'): void {
   s.exit_ts = t
+  s.closed_by = by
   if (c) s.exit_snapshot_id = addSnap(s.camera_id, t, 'space_freed', c, s.space_zone_id, 'parking')
   refreshSession(s, t)
 }
@@ -863,6 +865,9 @@ export const mockApi: Api = {
     paintScene(c.getContext('2d')!, 90, 'street', [], [{ bbox: [300, 520, 520, 650], cls: 'car', colour: 'white' }], now())
     return { ok: true, width: 1920, height: 1080, snapshot_b64: c.toDataURL('image/jpeg', 0.8).split(',')[1] }
   }, false),
+  uploadCameraVideo: (file: File) => delay(() => ({
+    path: `/data/videos/mock_${file.name}`, filename: file.name, size: file.size, width: 1280, height: 720, duration_s: 60,
+  }), false),
   presets: () => delay(() => presets, false),
   discover: () => new Promise((resolve) => setTimeout(() => resolve([
     { ip: '192.168.1.64', xaddr: 'http://192.168.1.64/onvif/device_service', manufacturer: 'Hikvision', model: 'DS-2CD2043G2-I' },
@@ -1060,7 +1065,9 @@ export const mockApi: Api = {
     sessions.forEach((s) => refreshSession(s, t))
     return sessions.filter((s) =>
       (!q.state || s.state === q.state) && (!q.from || s.entry_ts >= q.from) && (!q.to || s.entry_ts <= q.to) &&
-      (!q.plate || s.plate.includes(normalizePlate(q.plate)))).sort((a, b) => b.entry_ts - a.entry_ts)
+      (!q.plate || s.plate.includes(normalizePlate(q.plate))) && (!q.camera_id || s.camera_id === q.camera_id) &&
+      (!q.space_zone_id || s.space_zone_id === q.space_zone_id))
+      .sort((a, b) => b.entry_ts - a.entry_ts).slice(0, q.limit ?? 1000)
   }),
   session: (id) => delay(() => {
     const s = sessions.find((x) => x.id === id)
@@ -1082,7 +1089,7 @@ export const mockApi: Api = {
     const s = sessions.find((x) => x.id === id)!
     const list = cars.get(s.camera_id) ?? []
     const c = list.find((x) => x.sessionId === id)
-    closeSession(s, now(), c)
+    closeSession(s, now(), c, 'manual')
     if (c) {
       depart(c, scenes.get(s.camera_id)!)
       if (scenes.get(s.camera_id) === 'lot') list.splice(list.indexOf(c), 1)

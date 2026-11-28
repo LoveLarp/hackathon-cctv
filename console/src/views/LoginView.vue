@@ -72,11 +72,12 @@ async function submit(): Promise<void> {
   width: min(380px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px;
+  gap: 16px;
+  padding: 28px;
   border: 1px solid var(--line);
-  border-radius: var(--r-m);
+  border-radius: var(--r-l);
   background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
 .head {
   display: flex;
@@ -91,7 +92,13 @@ async function submit(): Promise<void> {
   font-weight: 600;
 }
 .submit {
-  min-height: 38px;
+  min-height: 42px;
+  font-size: var(--fs-m);
   margin-top: 4px;
+}
+@media (max-width: 480px) {
+  .box {
+    padding: 20px;
+  }
 }
 </style>

@@ -42,7 +42,7 @@ defineProps<{ kind: ZoneKind | string; width?: number }>()
   fill: var(--frame-bg);
 }
 .y {
-  stroke: var(--accent);
+  stroke: var(--marking);
 }
 .w {
   stroke: var(--on-frame);

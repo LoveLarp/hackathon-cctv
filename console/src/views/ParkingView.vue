@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import { useLive } from '../stores/live'
@@ -17,7 +17,21 @@ const occ = useAsync(() => api.occupancy())
 const tariff = useAsync(() => api.tariff())
 const today = useAsync(() => api.revenue({ from: startOfToday(), to: startOfToday() + 86400, bucket: 'day' }))
 const poll = window.setInterval(() => void occ.run(), 10000)
-onBeforeUnmount(() => window.clearInterval(poll))
+// "today" revenue: refresh a moment after a session closes (coalesced), and every minute so it rolls over at midnight
+let todayTimer: number | undefined
+function refreshTodaySoon(): void {
+  window.clearTimeout(todayTimer)
+  todayTimer = window.setTimeout(() => void today.run(), 1500)
+}
+const todayPoll = window.setInterval(() => void today.run(), 60000)
+watch(() => live.events[0], (e) => {
+  if (e?.type === 'session_close') refreshTodaySoon()
+})
+onBeforeUnmount(() => {
+  window.clearInterval(poll)
+  window.clearInterval(todayPoll)
+  window.clearTimeout(todayTimer)
+})
 const receipt = ref<number | null>(null)
 
 const lots = computed(() => (occ.data.value?.by_camera ?? []).map((c) => {
@@ -52,7 +66,7 @@ const todayKzt = computed(() => (today.data.value ?? []).reduce((a, p) => a + p.
           :loading="occ.loading.value && !occ.data.value"
           :error="occ.error.value"
           :empty="!!occ.data.value && !lots.length"
-          :empty-title="t('pk.no_lots')"
+          :empty-title="t('pk.no_lots')" icon="parking"
           :empty-text="t('pk.no_lots_text')"
           shape="frame"
           @retry="occ.run()"
@@ -95,7 +109,7 @@ const todayKzt = computed(() => (today.data.value ?? []).reduce((a, p) => a + p.
 
 <style scoped>
 .summary {
-  margin-bottom: 14px;
+  margin-bottom: 18px;
   color: var(--ink-2);
 }
 .summary b {
@@ -108,7 +122,7 @@ const todayKzt = computed(() => (today.data.value ?? []).reduce((a, p) => a + p.
   align-items: start;
 }
 .lot + .lot {
-  margin-top: 22px;
+  margin-top: 28px;
 }
 .lot-head {
   display: flex;
@@ -128,6 +142,8 @@ const todayKzt = computed(() => (today.data.value ?? []).reduce((a, p) => a + p.
 .meter {
   width: 120px;
   height: 6px;
+  border-radius: var(--r-pill);
+  overflow: hidden;
   background: var(--sunken);
 }
 .meter span {
@@ -158,8 +174,9 @@ const todayKzt = computed(() => (today.data.value ?? []).reduce((a, p) => a + p.
 }
 .sw {
   width: 12px;
-  height: 10px;
-  border: 1.5px solid var(--line-strong);
+  height: 12px;
+  border-radius: 3px;
+  border: 1.5px solid var(--line-field);
 }
 .sw.taken {
   background: var(--ok);
@@ -171,12 +188,13 @@ const todayKzt = computed(() => (today.data.value ?? []).reduce((a, p) => a + p.
 }
 .rail {
   position: sticky;
-  top: 60px;
-  padding: 12px 14px;
+  top: 66px;
+  padding: 14px 16px;
   border: 1px solid var(--line);
   border-radius: var(--r-m);
   background: var(--surface);
-  max-height: calc(100vh - 72px);
+  box-shadow: var(--shadow-card);
+  max-height: calc(100vh - 80px);
   overflow-y: auto;
 }
 @media (max-width: 1000px) {

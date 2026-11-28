@@ -9,7 +9,7 @@
 set -u
 HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="$HERE/samples"
-PY="${PYTHON:-/home/aibar/hackathon/.venv/bin/python}"
+PY="${PYTHON:-/home/aibar/hackathon-cctv/.venv/bin/python}"
 UA="cctv-hackathon-samples/0.1"
 mkdir -p "$OUT"
 

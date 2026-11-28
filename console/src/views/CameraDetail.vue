@@ -40,7 +40,7 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
       :loading="live.loading && !live.loaded"
       :error="live.error"
       :empty="live.loaded && !cam"
-      :empty-title="t('cameras.not_found')"
+      :empty-title="t('cameras.not_found')" icon="camera"
       shape="frame"
       @retry="live.loadCameras()"
     >
@@ -56,7 +56,7 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
           </div>
           <label class="check small"><input v-model="showZones" type="checkbox" />{{ t('cameras.show_zones') }}</label>
           <RouterLink :to="`/cameras/${cam.id}/geometry`" class="btn"><Icon name="polygon" :size="16" />{{ t('cameras.draw') }}</RouterLink>
-          <RouterLink v-if="s.isAdmin" :to="`/cameras/${cam.id}/edit`" class="btn"><Icon name="edit" :size="16" />{{ t('common.edit') }}</RouterLink>
+          <RouterLink v-if="s.isAdmin" :to="`/cameras/${cam.id}/edit`" class="btn btn-quiet"><Icon name="edit" :size="16" />{{ t('common.edit') }}</RouterLink>
         </div>
 
         <div class="cols">
@@ -64,9 +64,9 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
             <LiveFrame
               :camera="cam"
               :zones="showZones ? zones : []"
-              :tracks="live.tracks[cam.id] ?? []"
-              :timers="live.timers[cam.id] ?? []"
-              :sessions="live.openSessions.filter((x) => x.camera_id === cam!.id)"
+              :tracks="live.camTracks(cam.id)"
+              :timers="live.camTimers(cam.id)"
+              :sessions="live.camSessions(cam.id)"
               :show-yellow="s.showYellow"
               :show-parking="s.showParking"
             />
@@ -106,7 +106,7 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
                 :loading="recent.loading.value && !recent.data.value"
                 :error="recent.error.value"
                 :empty="!!recent.data.value && !recent.data.value.items.length"
-                :empty-title="t('history.empty')"
+                :empty-title="t('history.empty')" icon="history"
                 shape="tiles"
                 :rows="4"
                 @retry="recent.run()"

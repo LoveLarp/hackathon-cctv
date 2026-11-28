@@ -2,9 +2,12 @@
 
     draw_overlay(image, zones, tracks, track_labels=None, zone_states=None, roi=None, copy=True) -> image
 
-Zones are drawn as their real markings: 1.4 solid yellow, 1.10 dashed yellow, 1.17 yellow zigzag;
-spaces as outlined bays (green free / red occupied), gates as a line with an arrow towards the "in" side.
-Text uses OpenCV's Latin font, so labels stay ASCII (plates are Latin anyway).
+Kept calm on purpose (it matches the console's own overlay): thin, half-transparent outlines and boxes;
+no plates or track ids on the video; a small chip only for a car that matters (yellow-zone timer, amount
+owed in a paid space); small zone labels that are skipped where they would collide with a chip or another
+label. Zones keep their real markings: 1.4 solid yellow, 1.10 dashed, 1.17 zigzag; spaces are grey outlines,
+green when taken, red when the car owes; gates are a line with an arrow towards the "in" side.
+Text uses OpenCV's Latin font, so labels stay ASCII.
 """
 from __future__ import annotations
 
@@ -14,7 +17,7 @@ from typing import Iterable, Sequence
 import cv2
 import numpy as np
 
-from engine.types import NA_PLATE, Point, Track, Zone
+from engine.types import Point, Track, Zone
 
 # BGR
 YELLOW = (0, 210, 255)
@@ -27,7 +30,8 @@ DARK = (25, 25, 25)
 CYAN = (230, 200, 40)
 
 STATE_COLOURS = {"ok": GREEN, "free": GREEN, "occupied": RED, "counting": YELLOW, "warning": ORANGE,
-                 "violation": RED, "billable": RED, "grace": YELLOW, "paused": GREY}
+                 "violation": RED, "billable": RED, "grace": YELLOW, "paused": GREY,
+                 "taken": GREEN, "due": RED}
 
 
 def _scale(img: np.ndarray) -> float:
@@ -87,21 +91,58 @@ def _fill(img, poly, colour, alpha: float) -> None:
     cv2.addWeighted(over, alpha, roi, 1 - alpha, 0, dst=roi)
 
 
-def text(img, s: str, org: tuple[int, int], colour=WHITE, scale: float = 0.5, bg=DARK, thick: int = 1) -> None:
+Rect = tuple[int, int, int, int]
+FONT = cv2.FONT_HERSHEY_SIMPLEX
+
+
+def _measure(s: str, scale: float, thick: int = 1) -> tuple[int, int, int]:
+    (tw, th), base = cv2.getTextSize(s, FONT, scale, thick)
+    return tw, th, base
+
+
+def _hits(r: Rect, placed: list[Rect] | None, pad: int = 2) -> bool:
+    if not placed:
+        return False
+    x0, y0, x1, y1 = r
+    return any(x0 < b[2] + pad and b[0] < x1 + pad and y0 < b[3] + pad and b[1] < y1 + pad for b in placed)
+
+
+def text(img, s: str, org: tuple[int, int], colour=WHITE, scale: float = 0.5, bg=DARK, thick: int = 1,
+         placed: list[Rect] | None = None, tries: Sequence[tuple[int, int]] = (), force: bool = True) -> Rect | None:
+    """Draw `s` with its baseline-left at `org` (clamped into the image). With `placed`, the label avoids the
+    rectangles already there: it tries `org`, then each of `tries`; if every spot is taken it is drawn at
+    `org` anyway (force) or skipped (returns None). The drawn rectangle is appended to `placed`."""
     s = s.encode("ascii", "replace").decode()
-    (tw, th), base = cv2.getTextSize(s, cv2.FONT_HERSHEY_SIMPLEX, scale, thick)
-    x, y = org
+    tw, th, base = _measure(s, scale, thick)
     H, W = img.shape[:2]
-    x = max(0, min(W - tw - 4, x))
-    y = max(th + 4, min(H - 2, y))
+
+    def rect_at(o: tuple[int, int]) -> Rect:
+        x = max(0, min(W - tw - 4, int(o[0])))
+        y = max(th + 4, min(H - 2, int(o[1])))
+        return x, y - th - 4, x + tw + 4, y + base
+
+    spots = [rect_at(org)] + [rect_at(o) for o in tries]
+    r = next((c for c in spots if not _hits(c, placed)), None)
+    if r is None:
+        if not force:
+            return None
+        r = spots[0]
     if bg is not None:
-        cv2.rectangle(img, (x, y - th - 4), (x + tw + 4, y + base), bg, -1)
-    cv2.putText(img, s, (x + 2, y - 2), cv2.FONT_HERSHEY_SIMPLEX, scale, colour, thick, cv2.LINE_AA)
+        cv2.rectangle(img, (r[0], r[1]), (r[2], r[3]), bg, -1)
+    cv2.putText(img, s, (r[0] + 2, r[3] - base - 2), FONT, scale, colour, thick, cv2.LINE_AA)
+    if placed is not None:
+        placed.append(r)
+    return r
+
+
+def _thin(k: float) -> int:
+    return 1 if k < 1.4 else 2
 
 
 def draw_zone(img: np.ndarray, z: Zone, state: str | None = None) -> None:
+    """Outlines only, thin; labels are drawn separately (zone_label) so they can dodge each other."""
     k = _scale(img)
-    th = max(2, int(round(3 * k)))
+    th = _thin(k)
     poly = z.polygon
     if z.kind == "gate":
         if len(poly) < 2:
@@ -115,42 +156,64 @@ def draw_zone(img: np.ndarray, z: Zone, state: str | None = None) -> None:
         lx, ly = uy, -ux
         if z.params.get("in_side", "left") == "right":
             lx, ly = -lx, -ly
-        alen = 40 * k
+        alen = 28 * k
         tip = (int(mid[0] + lx * alen), int(mid[1] + ly * alen))
-        cv2.arrowedLine(img, (int(mid[0]), int(mid[1])), tip, CYAN, th, cv2.LINE_AA, tipLength=0.35)
-        d = z.params.get("direction", "both")
-        text(img, f"{z.label} [{d}]", (int(mid[0]) + 6, int(mid[1]) - 6), CYAN, 0.45 * k)
+        cv2.arrowedLine(img, (int(mid[0]), int(mid[1])), tip, CYAN, th, cv2.LINE_AA, tipLength=0.3)
         return
     if len(poly) < 3:
         return
     if z.kind == "space":
-        col = STATE_COLOURS.get(state or "free", GREEN)
-        _fill(img, poly, col, 0.18)
+        col = STATE_COLOURS.get(state, GREY) if state else GREY
+        if state:
+            _fill(img, poly, col, 0.10)
         cv2.polylines(img, [_pts(poly)], True, col, th, cv2.LINE_AA)
-        cx = int(sum(p[0] for p in poly) / len(poly))
-        cy = int(sum(p[1] for p in poly) / len(poly))
-        tag = z.params.get("tag", "regular")
-        text(img, z.label + ("" if tag == "regular" else f" {tag}"), (cx - 10, cy), WHITE, 0.45 * k)
         return
     if z.kind == "boundary":
         for a, b in _edges(poly):
-            dashed_line(img, a, b, WHITE, max(1, th - 1), 10 * k, 8 * k)
+            dashed_line(img, a, b, GREY, 1, 10 * k, 8 * k)
         return
-    # yellow markings
+    # yellow markings, drawn as on the road but lighter than before
     col = STATE_COLOURS.get(state, YELLOW) if state else YELLOW
-    _fill(img, poly, col, 0.14)
+    _fill(img, poly, col, 0.08)
     if z.kind == "yellow_1_4":
-        cv2.polylines(img, [_pts(poly)], True, col, th + 1, cv2.LINE_AA)
+        cv2.polylines(img, [_pts(poly)], True, col, th, cv2.LINE_AA)
     elif z.kind == "yellow_1_10":
         for a, b in _edges(poly):
-            dashed_line(img, a, b, col, th + 1, 22 * k, 14 * k)
+            dashed_line(img, a, b, col, th, 18 * k, 12 * k)
     elif z.kind == "yellow_1_17":
         for a, b in _edges(poly):
-            zigzag_line(img, a, b, col, th, 16 * k, 7 * k)
+            zigzag_line(img, a, b, col, max(1, th - 1), 14 * k, 5 * k)
+
+
+SHORT = {"yellow_1_4": "1.4", "yellow_1_10": "1.10", "yellow_1_17": "1.17"}
+
+
+def zone_label(img: np.ndarray, z: Zone, placed: list[Rect], state: str | None = None) -> None:
+    """A small label; skipped where it would cover a chip or another label."""
+    if z.kind == "boundary" or len(z.polygon) < 2:
+        return
+    k = _scale(img)
+    sc = 0.36 * k
+    poly = z.polygon
+    if z.kind == "gate":
+        a, b = poly[0], poly[1]
+        mid = (int((a[0] + b[0]) / 2) + 6, int((a[1] + b[1]) / 2) - 6)
+        text(img, z.label, mid, CYAN, sc, placed=placed, force=False)
+        return
     x1 = int(min(p[0] for p in poly))
     y1 = int(min(p[1] for p in poly))
-    short = {"yellow_1_4": "1.4", "yellow_1_10": "1.10", "yellow_1_17": "1.17"}.get(z.kind, z.kind)
-    text(img, f"{short} {z.label}".strip(), (x1, y1 - 4), DARK, 0.45 * k, bg=YELLOW)
+    _, th, _ = _measure("A", sc)
+    if z.kind == "space":
+        # inside the bay, top-left, under its top edge; the bay below/above is the fallback
+        top = sorted(poly, key=lambda p: p[1])[:2]
+        tx = int(min(p[0] for p in top)) + int(4 * k)
+        ty = int(max(p[1] for p in top)) + th + int(6 * k)
+        fg = STATE_COLOURS.get(state, WHITE) if state else WHITE
+        y2 = int(max(p[1] for p in poly))
+        text(img, z.label, (tx, ty), fg, sc, placed=placed, tries=[(tx, y2 - int(4 * k))], force=False)
+        return
+    label = f"{SHORT.get(z.kind, '')} {z.label}".strip()
+    text(img, label, (x1, y1 - 3), DARK, sc, bg=YELLOW, placed=placed, tries=[(x1, y1 + th + 6)], force=False)
 
 
 def describe(t: Track) -> str:
@@ -163,23 +226,39 @@ def describe(t: Track) -> str:
     return " . ".join(parts)
 
 
-def draw_track(img: np.ndarray, t: Track, extra: str | None = None, state: str | None = None) -> None:
-    k = _scale(img)
-    th = max(1, int(round(2 * k)))
-    if state:
-        col = STATE_COLOURS.get(state, GREEN)
-    else:
-        col = ORANGE if t.stationary_since is not None else GREEN
-    x1, y1, x2, y2 = (int(round(v)) for v in t.bbox)
-    cv2.rectangle(img, (x1, y1), (x2, y2), col, th, cv2.LINE_AA)
-    plate = t.plate.text if t.plate is not None else NA_PLATE
-    head = f"#{t.track_id % 100000} {plate}"
-    text(img, head, (x1, y1 - 2), DARK, 0.5 * k, bg=col)
-    lines = [describe(t)]
+def draw_track(img: np.ndarray, t: Track, extra: str | None = None, state: str | None = None,
+               placed: list[Rect] | None = None) -> None:
+    """A thin box; a chip with `extra` (timer / amount) above it when the car matters. No plate, no id:
+    plates belong in the tables, not on the video."""
+    draw_box(img, t, state)
     if extra:
-        lines.append(extra)
-    for i, s in enumerate(lines):
-        text(img, s, (x1, y2 + int((16 + 16 * i) * k)), WHITE, 0.42 * k)
+        track_chip(img, t, extra, state, placed)
+
+
+def draw_box(img: np.ndarray, t: Track, state: str | None = None) -> None:
+    k = _scale(img)
+    if state:
+        col = STATE_COLOURS.get(state, WHITE)
+    else:
+        col = WHITE if t.stationary_since is not None else GREY
+    x1, y1, x2, y2 = (int(round(v)) for v in t.bbox)
+    loud = state in ("counting", "warning", "violation")   # a yellow-zone timer; parked cars stay 1 px
+    cv2.rectangle(img, (x1, y1), (x2, y2), col, _thin(k) if loud else 1, cv2.LINE_AA)
+
+
+def track_chip(img: np.ndarray, t: Track, s: str, state: str | None, placed: list[Rect] | None) -> Rect | None:
+    k = _scale(img)
+    sc = 0.42 * k
+    tw, th, _ = _measure(s, sc)
+    x1, y1, x2, y2 = (int(round(v)) for v in t.bbox)
+    cx = (x1 + x2) // 2 - tw // 2 - 2
+    fg = STATE_COLOURS.get(state, WHITE) if state else WHITE
+    step = th + 8
+    tries = [(cx, y1 + th + 6), (cx, y1 - 3 - step), (cx, y2 - 4)]
+    return text(img, s, (cx, y1 - 3), fg, sc, bg=DARK, placed=placed, tries=tries, force=True)
+
+
+FAINT = 0.55   # opacity of outlines and boxes
 
 
 def draw_overlay(image: np.ndarray, zones: Iterable[Zone] = (), tracks: Iterable[Track] = (),
@@ -188,16 +267,28 @@ def draw_overlay(image: np.ndarray, zones: Iterable[Zone] = (), tracks: Iterable
                  copy: bool = True) -> np.ndarray:
     img = image.copy() if copy else image
     zs = zone_states or {}
+    zones = list(zones)
+    tracks = list(tracks)
+    tl = track_labels or {}
+    ts = track_states or {}
+    # 1) outlines and boxes on one layer, blended once so they stay light
+    layer = img.copy()
     for z in zones:
-        draw_zone(img, z, zs.get(z.id))
+        draw_zone(layer, z, zs.get(z.id))
     if roi is not None:
         x1, y1, x2, y2 = (int(v) for v in roi)
         for a, b in _edges([(x1, y1), (x2, y1), (x2, y2), (x1, y2)]):
-            dashed_line(img, a, b, GREY, 1, 6, 6)
-    tl = track_labels or {}
-    ts = track_states or {}
+            dashed_line(layer, a, b, GREY, 1, 6, 6)
     for t in tracks:
-        draw_track(img, t, tl.get(t.track_id), ts.get(t.track_id))
+        draw_box(layer, t, ts.get(t.track_id))
+    cv2.addWeighted(layer, FAINT, img, 1 - FAINT, 0, dst=img)
+    # 2) text: chips of the cars that matter first, then zone labels where there is room
+    placed: list[Rect] = []
     if header:
-        text(img, header, (8, 22), WHITE, 0.55 * _scale(img))
+        placed.append(text(img, header, (8, 22), WHITE, 0.55 * _scale(img)))
+    for t in tracks:
+        if tl.get(t.track_id):
+            track_chip(img, t, tl[t.track_id], ts.get(t.track_id), placed)
+    for z in zones:
+        zone_label(img, z, placed, zs.get(z.id))
     return img

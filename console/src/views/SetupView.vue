@@ -115,11 +115,12 @@ async function submit(): Promise<void> {
   width: min(520px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 22px;
+  gap: 16px;
+  padding: 28px;
   border: 1px solid var(--line);
-  border-radius: var(--r-m);
+  border-radius: var(--r-l);
   background: var(--surface);
+  box-shadow: var(--shadow-pop);
 }
 .head {
   display: flex;
@@ -153,14 +154,25 @@ legend {
 }
 .mod {
   align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
+}
+.mod:has(input:checked) {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
 }
 .mod input {
-  margin-top: 3px;
+  margin-top: 4px;
 }
 .submit {
-  min-height: 38px;
+  min-height: 42px;
+  font-size: var(--fs-m);
 }
 @media (max-width: 480px) {
+  .box {
+    padding: 20px;
+  }
   .two {
     grid-template-columns: 1fr;
   }

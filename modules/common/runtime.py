@@ -13,6 +13,16 @@ from sqlmodel import SQLModel, create_engine
 ALMATY = ZoneInfo("Asia/Almaty")
 
 
+def clock_scale(services) -> float:
+    """How many module-clock seconds pass per second of real motion: 1 live, `speedup` in a test job.
+    Multiply physical tolerances (jitter, re-id windows, confirmation delays) by it; never legal limits."""
+    try:
+        v = float(getattr(services, "clock_scale", 1.0) or 1.0)
+    except (TypeError, ValueError):
+        return 1.0
+    return v if v > 0 else 1.0
+
+
 def get_engine(services, tables: list) -> object:
     """The platform hands its SQLModel engine through the `_db_engine` setting. Without one
     (unit tests, standalone runs) a private in-memory SQLite is used."""

@@ -64,8 +64,22 @@ Env: `MODELS_DIR`, `DATA_DIR`, `SNAPSHOT_DIR`, `DETECTOR_BACKEND=openvino|onnxru
   (`Track.speed_px_s` is "px/s for a 100 px tall box", so one threshold works near and far);
   stationary after 1.5 s below 8, released after 0.8 s above 25 or a drift > 0.6 box heights;
   `stationary_since` = the moment it fell still. Briefly occluded tracks keep being reported at their last
-  box until `lost_frames`, then appear once in `ended`. In testing mode motion uses video time, so a
-  sped-up clock does not make cars look parked.
+  box (with `last_ts` at the last real sighting), then appear once in `ended`. Lifetimes are in media
+  seconds, not frames: `lost_s` (4 s) for a moving car, `parked_lost_s` (30 s) for a stationary one, both
+  stretched to 2.5 × the measured processing interval when a camera is processed slowly. A gap over
+  `reset_gap_s` (60 s; camera offline/disabled) or a clock going backwards ends every track, so a new car
+  never inherits an old id or parking time. A fresh ByteTrack id that lands on one of our lost tracks
+  (IoU ≥ 0.3) is adopted into it; a parked track that was not seen last frame only takes a box back at
+  IoU ≥ `REACQ_IOU` (0.7) with its parked box (or a mostly-inside, ≥ 45 %-area partial view), so a
+  neighbour pulling in beside a hidden parked car cannot inherit its id. If ByteTrack hands a parked car's
+  track a box that is not on it (IoU < 0.3 to its last box, or < 0.7 while hidden), that box gets its own
+  provisional id (≥ 900000 above the camera's id base, not reported until it has stayed away for 3 frames
+  and 1 s) and the parked track stays put as a hidden track. If the box lands back on the parked box in the
+  meantime it was a one-frame dip of the same car: it is merged back and leaves no trace. If nothing
+  overlaps the parked box for 2 frames after the split, the car has driven off and the parked track ends
+  at once. Ended tracks are also dropped inside ByteTrack. Detections ≥ 0.35
+  start tracks. In testing mode motion uses video time, so a sped-up clock does not make cars look parked.
+  Frame `seq` is global and monotonic (assigned by CameraManager), so a reconnect never stalls the scheduler.
 - **plates.py**: `normalize_kz` (Cyrillic look-alikes → Latin, position-aware O/0, I/1, B/8 … fixes, at most 2;
   current `\d{3}[A-Z]{2,3}(01-20)` and 1993-2012 `[A-Z]\d{3}[A-Z]{2,3}`), `PlateVoter` (confidence-weighted,
   only valid reads can win, else `NA`), `PlateReader` (fast-alpr; models in `MODELS_DIR/alpr`, its download

@@ -132,7 +132,7 @@ function logout(): void {
 <style scoped>
 .shell {
   display: grid;
-  grid-template-columns: 200px minmax(0, 1fr);
+  grid-template-columns: 232px minmax(0, 1fr);
   grid-template-rows: auto minmax(0, 1fr);
   min-height: 100vh;
 }
@@ -141,17 +141,17 @@ function logout(): void {
   position: sticky;
   top: 0;
   z-index: 20;
-  min-height: 48px;
+  min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 12px 0 16px;
+  gap: 12px;
+  padding: 0 16px 0 20px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
 }
 .modsw button {
-  min-height: 30px;
-  padding: 0 12px;
+  min-height: 32px;
+  padding: 0 14px;
   font-size: var(--fs-m);
 }
 .mockchip {
@@ -169,62 +169,65 @@ function logout(): void {
 }
 .nav {
   position: sticky;
-  top: 48px;
-  height: calc(100vh - 48px);
+  top: 52px;
+  height: calc(100vh - 52px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 10px 8px;
+  padding: 14px 10px 10px;
   border-right: 1px solid var(--line);
   background: var(--ground);
 }
 .nav-group + .nav-group {
-  margin-top: 14px;
+  margin-top: 18px;
 }
 .nav-title {
-  padding: 0 8px 4px;
+  padding: 0 10px 6px;
   font-size: var(--fs-xs);
-  font-weight: 650;
+  font-weight: 600;
   color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
 }
 .nav-item {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 8px;
+  gap: 10px;
+  min-height: 38px;
+  padding: 0 10px;
   border-radius: var(--r-s);
   color: var(--ink-2);
   text-decoration: none;
   font-weight: 550;
 }
+.nav-item .icon {
+  color: var(--muted);
+}
 .nav-item:hover {
-  background: var(--sunken);
+  background: var(--hover);
+  color: var(--ink);
 }
 .nav-item.is-active {
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--line);
+  font-weight: 600;
 }
 .nav-item.is-active .icon {
-  color: var(--accent-line);
+  color: var(--accent);
 }
 .count {
   margin-left: auto;
-  min-width: 20px;
-  padding: 0 5px;
-  border-radius: var(--r-s);
-  background: var(--accent);
-  color: var(--accent-ink);
+  min-width: 22px;
+  padding: 0 7px;
+  border-radius: var(--r-pill);
+  background: var(--warn-soft);
+  color: var(--warn);
   font-size: var(--fs-xs);
   font-weight: 700;
   text-align: center;
-  line-height: 18px;
+  line-height: 20px;
 }
 .nav-user {
   margin-top: auto;
-  padding: 10px 8px 2px;
+  padding: 12px 10px 2px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -259,7 +262,7 @@ function logout(): void {
   }
   .nav {
     position: fixed;
-    top: 48px;
+    top: 52px;
     left: 0;
     bottom: 0;
     z-index: 30;
@@ -267,17 +270,17 @@ function logout(): void {
     height: auto;
     transform: translateX(-100%);
     transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
-    box-shadow: var(--shadow-pop);
   }
   .nav-open .nav {
     transform: none;
+    box-shadow: var(--shadow-pop);
   }
   .nav-open .scrim {
     display: block;
     position: fixed;
-    inset: 48px 0 0 0;
+    inset: 52px 0 0 0;
     z-index: 25;
-    background: rgb(13 12 11 / 0.35);
+    background: var(--scrim);
   }
 }
 @media (max-width: 560px) {
@@ -299,7 +302,7 @@ function logout(): void {
   }
   .nav,
   .nav-open .scrim {
-    top: 92px;
+    top: 100px;
   }
 }
 </style>

@@ -23,6 +23,7 @@ from engine.types import NA_PLATE, Event, Frame, Track, TrackUpdate, VehicleAttr
 from . import dto
 from .engine_adapter import BaseAdapter, CameraSpec, offline_health
 from .locale import translator
+from .overlay_labels import grace_of, parking_extra, yellow_extra
 from .models import AlertChannel, AlertEvent, AlertRule, Camera, EventRow, SnapshotRow, ZoneRow
 
 log = logging.getLogger("runtime")
@@ -294,6 +295,8 @@ class Runtime:
         self.adapter.upsert_camera(spec)
         if not cam.enabled:
             self.live.pop(cam.id, None)
+        if "parking" not in spec.modules:
+            self._module_hook("camera_removed", cam.id)   # its open parking sessions can no longer end by themselves
 
     def camera_removed(self, camera_id: int) -> None:
         self.cameras.pop(camera_id, None)
@@ -302,12 +305,21 @@ class Runtime:
         self.live.pop(camera_id, None)
         self.health.pop(camera_id, None)
         self.adapter.remove_camera(camera_id)
+        self._module_hook("camera_removed", camera_id)
 
     def zones_changed(self, camera_id: int, zones: list[Zone]) -> None:
         self._set_zone_cache(camera_id, zones)
         self.adapter.set_zones(camera_id, zones)
         valid = {z.id for z in zones if z.kind == "space"}
         self._occupied[camera_id] = self._occupied.get(camera_id, set()) & valid
+        self._module_hook("zones_changed", camera_id, zones)
+
+    def _module_hook(self, hook: str, *args) -> None:
+        """Optional module callbacks (`zones_changed(camera_id, zones)`, `camera_removed(camera_id)`)."""
+        for name, m in list(self.modules.items()):
+            fn = getattr(m, hook, None)
+            if callable(fn):
+                self._guard(f"{name}.{hook}", fn, *args)
 
     def camera_health(self, camera_id: int) -> dict:
         spec = self.cameras.get(camera_id)
@@ -460,15 +472,22 @@ class Runtime:
         if hub.client_count == 0:
             return
         active = dict(self.active_modules())
+        yl_done: set[str] = set()
         if "yellow_line" in active:
             for cid, spec in self.cameras.items():
                 if "yellow_line" not in spec.modules or not spec.enabled:
                     continue
                 items = self._items(self.module_state("yellow_line", cid), "timers")
                 key = f"yl:{cid}"
+                yl_done.add(key)
                 if items or self._had_live.get(key):
                     hub.publish("yl_timers", {"camera_id": cid, "items": items})
                 self._had_live[key] = bool(items)
+        # a camera that was disabled / removed / lost the module (or the module went off): clients
+        # still show its last timers, so say once that there are none
+        for key in [k for k, v in self._had_live.items() if k.startswith("yl:") and v and k not in yl_done]:
+            hub.publish("yl_timers", {"camera_id": int(key[3:]), "items": []})
+            self._had_live[key] = False
         if "parking" in active:
             items = self._items(self.module_state("parking", None), "sessions")
             if items or self._had_live.get("pk"):
@@ -480,13 +499,12 @@ class Runtime:
 
     def overlay_extra(self, camera_id: int) -> dict:
         extra: dict = {}
+        # parking first: a car in a yellow zone shows its timer even if it also stands in a space
+        if "parking" in self.modules:
+            extra.update(parking_extra(self.module_state("parking", camera_id), camera_id,
+                                       grace_of(self.modules["parking"])))
         if "yellow_line" in self.modules:
-            for it in self._items(self.module_state("yellow_line", camera_id), "timers"):
-                if not isinstance(it, dict) or "track_id" not in it:
-                    continue
-                el, lim = it.get("elapsed_s"), it.get("limit_s")
-                text = f"{int(el // 60)}:{int(el % 60):02d}/{int(lim // 60)}:{int(lim % 60):02d}" if el is not None and lim else ""
-                extra[(camera_id, it["track_id"])] = {"text": text, "state": it.get("state", "")}
+            extra.update(yellow_extra(self.module_state("yellow_line", camera_id), camera_id))
         return extra
 
     def live_snapshot(self) -> dict:
@@ -494,7 +512,12 @@ class Runtime:
         for cid in sorted(self.cameras):
             entry = self.live.get(cid)
             fresh = entry and time.time() - entry["ts"] < 5
-            cams.append({"id": cid, "health": self.camera_health(cid), "tracks": entry["dtos"] if fresh else []})
+            try:
+                size = self.adapter.frame_size(cid)
+            except Exception:  # noqa: BLE001
+                size = None
+            cams.append({"id": cid, "health": self.camera_health(cid), "tracks": entry["dtos"] if fresh else [],
+                         "frame_size": list(size) if size else None})
         modules = {name: self.module_state(name, None) for name, _ in self.active_modules()}
         return {"cameras": cams, "modules": modules}
 

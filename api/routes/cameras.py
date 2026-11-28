@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import re
 import time
+import uuid
+from pathlib import Path
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -18,6 +21,7 @@ from .. import dto
 from ..auth import operator, viewer
 from ..context import AppContext, get_ctx
 from ..engine_adapter import CameraSpec
+from ..jobs import probe_video
 from ..models import Camera, ZoneRow
 
 router = APIRouter(prefix="/api", tags=["cameras"])
@@ -96,11 +100,21 @@ def _get(s: Session, cid: int) -> Camera:
     return cam
 
 
+def _camera_out(ctx: AppContext, c: Camera) -> dict:
+    """Camera DTO plus the full-resolution frame size (null until a frame was seen): the console draws zones
+    over a possibly downscaled stream in that coordinate space."""
+    try:
+        size = ctx.adapter.frame_size(c.id)
+    except Exception:  # noqa: BLE001
+        size = None
+    return {**dto.camera_dto(c, ctx.runtime.camera_health(c.id)), "frame_size": list(size) if size else None}
+
+
 @router.get("/cameras", dependencies=[Depends(viewer)])
 def list_cameras(ctx: AppContext = Depends(get_ctx)):
     with Session(ctx.db) as s:
         cams = s.exec(select(Camera).order_by(Camera.id)).all()
-    return [dto.camera_dto(c, ctx.runtime.camera_health(c.id)) for c in cams]
+    return [_camera_out(ctx, c) for c in cams]
 
 
 @router.get("/cameras/presets", dependencies=[Depends(viewer)])
@@ -130,6 +144,45 @@ async def test_camera(body: CameraTestIn, ctx: AppContext = Depends(get_ctx)):
     return {"ok": True, "width": w, "height": h, "snapshot_b64": base64.b64encode(buf).decode() if ok else None}
 
 
+VIDEO_EXT = {".mp4", ".mov", ".avi", ".mkv", ".webm", ".m4v", ".mpg", ".mpeg", ".ts"}
+MAX_VIDEO = 1024 * 1024 * 1024
+
+
+@router.post("/cameras/upload-video", dependencies=[Depends(operator)], status_code=201)
+async def upload_video(video: UploadFile = File(...), ctx: AppContext = Depends(get_ctx)):
+    """Store a clip on the server so a `file` camera can play it; returns the server path for `url`."""
+    name = Path(video.filename or "clip.mp4").name
+    ext = Path(name).suffix.lower() or ".mp4"
+    if ext not in VIDEO_EXT:
+        raise HTTPException(422, f"unsupported video type {ext}")
+    stem = re.sub(r"[^\w.-]+", "_", Path(name).stem).strip("._")[:60] or "clip"
+    d = ctx.data_dir / "videos"
+    d.mkdir(parents=True, exist_ok=True)
+    dst = d / f"{uuid.uuid4().hex[:8]}_{stem}{ext}"
+
+    def _save() -> int:
+        size = 0
+        with dst.open("wb") as f:
+            while chunk := video.file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_VIDEO:
+                    raise HTTPException(413, "video is larger than 1 GB")
+                f.write(chunk)
+        return size
+
+    try:
+        size = await run_in_threadpool(_save)
+        info = await run_in_threadpool(probe_video, dst)
+    except HTTPException:
+        dst.unlink(missing_ok=True)
+        raise
+    except ValueError as e:
+        dst.unlink(missing_ok=True)
+        raise HTTPException(422, str(e)) from None
+    return {"path": str(dst.resolve()), "filename": name, "size": size,
+            "width": info["width"], "height": info["height"], "duration_s": info["duration_s"]}
+
+
 @router.post("/cameras", dependencies=[Depends(operator)], status_code=201)
 def create_camera(body: CameraIn, ctx: AppContext = Depends(get_ctx)):
     _validate(body.source_type, body.modules, body.fps_cap, body.infer_size)
@@ -142,7 +195,7 @@ def create_camera(body: CameraIn, ctx: AppContext = Depends(get_ctx)):
         s.commit()
         s.refresh(cam)
     ctx.runtime.camera_changed(cam)
-    return dto.camera_dto(cam, ctx.runtime.camera_health(cam.id))
+    return _camera_out(ctx, cam)
 
 
 @router.put("/cameras/{cid}", dependencies=[Depends(operator)])
@@ -162,7 +215,7 @@ def update_camera(cid: int, body: CameraPatch, ctx: AppContext = Depends(get_ctx
         s.commit()
         s.refresh(cam)
     ctx.runtime.camera_changed(cam)
-    return dto.camera_dto(cam, ctx.runtime.camera_health(cam.id))
+    return _camera_out(ctx, cam)
 
 
 @router.delete("/cameras/{cid}", dependencies=[Depends(operator)], status_code=204)
@@ -229,37 +282,62 @@ def snapshot(cid: int, overlay: int = 0, ctx: AppContext = Depends(get_ctx)):
     return Response(body, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
 
 
+def _stream_part(ctx: AppContext, cid: int, img: np.ndarray, overlay: int, max_width: int) -> bytes | None:
+    """One MJPEG part. Encodes are cached per source frame and size, so every viewer of a camera shares them."""
+    if overlay:
+        # zones and tracks are in full-resolution coordinates: draw first, then downscale (once per frame)
+        return ctx.adapter.encode_jpeg(cid, img, 75, max_width, tag=1, render=lambda im: _overlayed(ctx, cid, im))
+    return ctx.adapter.latest_jpeg(cid, 75, max_width) or ctx.adapter.encode_jpeg(cid, img, 75, max_width)
+
+
+_WIDTH_STEPS = (320, 480, 640, 960, 1280, 1920, 2560, 3840)
+
+
+def _snap_width(max_width: int) -> int:
+    """Round a requested width up to a few fixed steps (0 = full size), so viewers share encodes
+    and a client cannot fill the JPEG cache with hundreds of sizes."""
+    if max_width <= 0:
+        return 0
+    return next((w for w in _WIDTH_STEPS if w >= max_width), 0)
+
+
 @router.get("/cameras/{cid}/stream", dependencies=[Depends(viewer)])
-async def stream(cid: int, request: Request, overlay: int = 1, fps: float = 8.0, ctx: AppContext = Depends(get_ctx)):
+async def stream(cid: int, request: Request, overlay: int = 1, fps: float = 8.0, max_width: int = 0,
+                 ctx: AppContext = Depends(get_ctx)):
+    """MJPEG. `fps` caps the rate (0.5..15); `max_width` (px, 0 = full) downscales for small wall tiles."""
     if cid not in ctx.runtime.cameras:
         raise HTTPException(404, "camera not found")
     period = 1.0 / max(0.5, min(fps, 15.0))
+    mw = _snap_width(max_width)
     boundary = "frame"
 
+    def part(data: bytes) -> bytes:
+        return (f"--{boundary}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n").encode() + data + b"\r\n"
+
     async def gen():
-        last_id = None
+        last = None  # the source frame object itself: identity tells a new frame from a repeat
         sent_placeholder = False
         while True:
             if await request.is_disconnected():
                 return
             img = ctx.adapter.latest_frame(cid)
             if img is None:
+                last = None
                 if not sent_placeholder:
                     sent_placeholder = True
                     ph = np.full((270, 480, 3), 40, np.uint8)
                     cv2.putText(ph, "no signal", (170, 140), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (200, 200, 200), 2)
-                    data = await run_in_threadpool(_jpeg, ph, 70)
-                    yield (f"--{boundary}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n").encode() + data + b"\r\n"
+                    yield part(await run_in_threadpool(_jpeg, ph, 70))
                 await asyncio.sleep(0.5)
                 continue
             sent_placeholder = False
-            if id(img) == last_id and not overlay:
+            if img is last:
                 await asyncio.sleep(period / 2)
                 continue
-            last_id = id(img)
-            frame = await run_in_threadpool(_overlayed, ctx, cid, img) if overlay else img
-            data = await run_in_threadpool(_jpeg, frame, 75)
-            yield (f"--{boundary}\r\nContent-Type: image/jpeg\r\nContent-Length: {len(data)}\r\n\r\n").encode() + data + b"\r\n"
+            last = img
+            data = await run_in_threadpool(_stream_part, ctx, cid, img, overlay, mw)
+            if data:
+                yield part(data)
             await asyncio.sleep(period)
 
     return StreamingResponse(gen(), media_type=f"multipart/x-mixed-replace; boundary={boundary}",

@@ -156,7 +156,7 @@ async function removeKey(id: number): Promise<void> {
         <code class="mono">{{ revealed }}</code>
         <button class="btn btn-s" type="button" @click="revealed = null">{{ t('common.close') }}</button>
       </div>
-      <StateBlock :loading="keys.loading.value && !keys.data.value" :error="keys.error.value" :empty="!!keys.data.value && !keys.data.value.length" :empty-title="t('users.no_keys')" :rows="2" @retry="keys.run()">
+      <StateBlock :loading="keys.loading.value && !keys.data.value" :error="keys.error.value" :empty="!!keys.data.value && !keys.data.value.length" :empty-title="t('users.no_keys')" icon="key" :rows="2" @retry="keys.run()">
         <div class="table-wrap">
           <table class="table">
             <thead><tr><th>{{ t('alerts.name') }}</th><th>{{ t('users.scope') }}</th><th>{{ t('users.created_at') }}</th><th>{{ t('users.last_used') }}</th><th /></tr></thead>
@@ -186,7 +186,9 @@ async function removeKey(id: number): Promise<void> {
 }
 .role {
   width: auto;
-  min-height: 28px;
+  min-height: var(--control-h-s);
+  padding-top: 4px;
+  padding-bottom: 4px;
 }
 .acts {
   text-align: right;

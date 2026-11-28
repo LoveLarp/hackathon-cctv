@@ -26,7 +26,7 @@ class PKSession(SQLModel, table=True):
     space_snapshot_id: int | None = None    # the space photo when the entry photo came from a gate
     global_id: str | None = None
     gate_in_ts: float | None = None
-    closed_by: str | None = None            # space | gate | manual
+    closed_by: str | None = None            # space | gate | manual | zone_removed
 
 
 class PKConfig(SQLModel, table=True):

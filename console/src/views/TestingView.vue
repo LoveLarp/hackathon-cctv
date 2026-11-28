@@ -29,6 +29,15 @@ const error = ref<string | null>(null)
 const dragOver = ref(false)
 let socket: LiveSocket | null = null
 let poll: number | undefined
+/** Bumped whenever a job is started or the page is reset, so late async results of an old job are dropped. */
+let generation = 0
+
+function stopWatching(): void {
+  if (poll !== undefined) window.clearInterval(poll)
+  poll = undefined
+  socket?.close()
+  socket = null
+}
 
 const kinds = computed<ZoneKind[]>(() => ALL_KINDS.filter((k) =>
   k.startsWith('yellow') ? modules.value.includes('yellow_line') : k === 'space' || k === 'gate' ? modules.value.includes('parking') : true))
@@ -45,73 +54,114 @@ function pick(f: File | null | undefined): void {
 
 async function upload(): Promise<void> {
   if (!file.value || !modules.value.length) return
+  const gen = ++generation
   busy.value = true
   error.value = null
   try {
     const r = await api.createJob(file.value, modules.value, speedup.value)
+    if (gen !== generation) return
     jobId.value = r.job_id
     zones.value = []
     stage.value = 'zones'
   } catch (e) {
-    error.value = errorText(e)
+    if (gen === generation) error.value = errorText(e)
   } finally {
-    busy.value = false
+    if (gen === generation) busy.value = false
   }
 }
 
 async function start(): Promise<void> {
   if (!jobId.value) return
+  const id = jobId.value
+  // Claim the generation before any await: a reset or leaving the page meanwhile bumps it, and then
+  // nothing below may open a socket or start the poll.
+  stopWatching()
+  const gen = ++generation
   busy.value = true
   error.value = null
   try {
-    await api.putJobZones(jobId.value, zones.value.map((z) => ({ ...z, id: z.id > 0 ? z.id : 0 })))
-    await api.startJob(jobId.value)
+    await api.putJobZones(id, zones.value.map((z) => ({ ...z, id: z.id > 0 ? z.id : 0 })))
+    if (gen !== generation) return
+    await api.startJob(id)
+    if (gen !== generation) return
+    finishing = false
+    resultsFailed.value = false
     stage.value = 'processing'
     job.value = { state: 'processing', progress: 0, fps: 0, events_count: 0, error: null }
     socket = api.socket()
-    const id = jobId.value
     socket.on('test_progress', (m) => {
-      if (m.job_id !== id || !job.value) return
+      if (gen !== generation || m.job_id !== id || !job.value) return
       job.value = { ...job.value, progress: m.progress, state: m.state }
       if (m.state === 'done') void finish()
     })
     poll = window.setInterval(async () => {
       try {
-        job.value = await api.job(id)
-        if (job.value.state === 'done') void finish()
-        if (job.value.state === 'error') {
-          window.clearInterval(poll)
-          error.value = job.value.error ?? t('testing.failed')
+        const j = await api.job(id)
+        if (gen !== generation) return
+        job.value = j
+        if (j.state === 'done') void finish()
+        if (j.state === 'error') {
+          stopWatching()
+          error.value = j.error ?? t('testing.failed')
         }
       } catch {
         /* the socket keeps the bar moving */
       }
     }, 1500)
   } catch (e) {
-    error.value = errorText(e)
+    if (gen === generation) error.value = errorText(e)
   } finally {
-    busy.value = false
+    if (gen === generation) busy.value = false
   }
 }
 
+/** Fetching the results is retried on its own (2, 4, 8, 16 s); after that the operator gets a retry button. */
+const FINISH_RETRIES = 4
 let finishing = false
-async function finish(): Promise<void> {
-  if (finishing || !jobId.value) return
+let finishTimer: number | undefined
+const resultsFailed = ref(false)
+function clearFinishTimer(): void {
+  if (finishTimer !== undefined) window.clearTimeout(finishTimer)
+  finishTimer = undefined
+}
+async function finish(attempt = 0): Promise<void> {
+  if (!jobId.value || (finishing && attempt === 0)) return
   finishing = true
-  window.clearInterval(poll)
-  socket?.close()
-  socket = null
+  stopWatching()
+  clearFinishTimer()
+  const gen = generation
+  const id = jobId.value
   try {
-    events.value = await api.jobEvents(jobId.value)
+    const list = await api.jobEvents(id)
+    if (gen !== generation) return
+    events.value = list
+    error.value = null
+    resultsFailed.value = false
     stage.value = 'done'
   } catch (e) {
+    if (gen !== generation) return
     error.value = errorText(e)
-    finishing = false
+    resultsFailed.value = true
+    if (attempt < FINISH_RETRIES) {
+      finishTimer = window.setTimeout(() => {
+        finishTimer = undefined
+        if (gen === generation) void finish(attempt + 1)
+      }, 2000 * 2 ** attempt)
+    } else {
+      finishing = false
+    }
   }
 }
+function retryResults(): void {
+  clearFinishTimer()
+  finishing = false
+  void finish()
+}
 onBeforeUnmount(() => {
-  window.clearInterval(poll)
-  socket?.close()
+  generation++
+  stopWatching()
+  clearFinishTimer()
+  if (scrollIdle !== undefined) window.clearTimeout(scrollIdle)
 })
 
 // ----- synced playback -----
@@ -125,9 +175,21 @@ const activeIndex = computed(() => {
   })
   return idx
 })
+// Follow the active row only when it changes and the operator is not scrolling the list themselves.
+let lastScrolled = -1
+let userScrolling = false
+let scrollIdle: number | undefined
+function onListScroll(): void {
+  userScrolling = true
+  if (scrollIdle !== undefined) window.clearTimeout(scrollIdle)
+  scrollIdle = window.setTimeout(() => (userScrolling = false), 1500)
+}
 function onTime(): void {
   now.value = video.value?.currentTime ?? 0
-  const el = list.value?.children[activeIndex.value] as HTMLElement | undefined
+  const idx = activeIndex.value
+  if (idx === lastScrolled || userScrolling) return
+  lastScrolled = idx
+  const el = list.value?.children[idx] as HTMLElement | undefined
   el?.scrollIntoView({ block: 'nearest' })
 }
 function seek(tSec: number): void {
@@ -144,6 +206,14 @@ function eventTone(e: TestEvent): string {
   return e.type === 'violation_candidate' ? 'due' : e.type === 'session_close' ? 'ok' : ''
 }
 function reset(): void {
+  generation++
+  stopWatching()
+  clearFinishTimer()
+  resultsFailed.value = false
+  busy.value = false
+  error.value = null
+  zones.value = []
+  lastScrolled = -1
   stage.value = 'upload'
   jobId.value = null
   job.value = null
@@ -211,7 +281,12 @@ function reset(): void {
         <span class="muted"> · {{ t('testing.fps', { n: (job?.fps ?? 0).toFixed(1) }) }} · {{ t('testing.events_so_far', { n: job?.events_count ?? 0 }) }}</span>
       </p>
       <p class="small muted">{{ t('testing.processing_hint') }}</p>
-      <p v-if="error" class="err-text" role="alert">{{ error }}</p>
+      <div v-if="error" class="actions" role="alert">
+        <p class="err-text">{{ resultsFailed ? t('testing.results_failed') : error }}</p>
+        <button v-if="resultsFailed" class="btn btn-s" type="button" @click="retryResults">
+          <Icon name="refresh" :size="14" />{{ t('state.retry') }}
+        </button>
+      </div>
     </section>
 
     <section v-else-if="stage === 'done' && jobId" class="done">
@@ -231,7 +306,7 @@ function reset(): void {
       <aside class="events">
         <h3>{{ t('testing.events') }} <span class="muted num">{{ events.length }}</span></h3>
         <p v-if="!events.length" class="muted small">{{ t('testing.no_events') }}</p>
-        <ol ref="list" class="elist">
+        <ol ref="list" class="elist" @wheel.passive="onListScroll" @touchmove.passive="onListScroll" @pointerdown="onListScroll">
           <li v-for="(e, i) in events" :key="i">
             <button type="button" class="erow" :class="[{ on: i === activeIndex, past: i < activeIndex }, eventTone(e)]" @click="seek(e.video_t)">
               <span class="vt num">{{ formatClock(e.video_t) }}</span>
@@ -252,20 +327,22 @@ function reset(): void {
 <style scoped>
 .crumbs {
   display: flex;
-  gap: 16px;
+  gap: 6px;
   flex-wrap: wrap;
   list-style: none;
-  margin: 0 0 12px;
+  margin: 0 0 16px;
   padding: 0;
   color: var(--muted);
   font-weight: 600;
 }
+.crumbs li {
+  padding: 3px 12px;
+  border-radius: var(--r-pill);
+  background: var(--sunken);
+}
 .crumbs .on {
-  color: var(--ink);
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 3px;
-  text-underline-offset: 6px;
+  color: var(--accent);
+  background: var(--accent-soft);
 }
 .pane {
   display: flex;
@@ -371,7 +448,7 @@ video {
   cursor: pointer;
 }
 .erow:hover {
-  background: var(--sunken);
+  background: var(--hover);
 }
 .erow.past {
   opacity: 0.6;

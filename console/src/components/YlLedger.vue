@@ -58,7 +58,7 @@ function tone(x: { state: string; elapsed_s: number; limit_s: number }): string 
       :loading="live.pendingLoading && !queue.length"
       :error="live.pendingError"
       :empty="!queue.length"
-      :empty-title="t('yl.queue_empty')"
+      :empty-title="t('yl.queue_empty')" icon="check"
       :empty-text="t('yl.queue_empty_text')"
       :rows="4"
       @retry="live.loadPending()"
@@ -177,7 +177,7 @@ function tone(x: { state: string; elapsed_s: number; limit_s: number }): string 
   text-decoration: none;
 }
 .qrow:hover {
-  background: var(--sunken);
+  background: var(--hover);
 }
 .thumb {
   width: 64px;

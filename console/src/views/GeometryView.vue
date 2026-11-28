@@ -33,7 +33,7 @@ const load = useAsync(async () => {
   const z = await api.getZones(cid.value)
   zones.value = z
   saved.value = JSON.stringify(z)
-  imageUrl.value = api.snapshotUrl(cid.value)
+  imageUrl.value = api.snapshotUrl(cid.value, Date.now())
   editor.value?.resetHistory()
   return z
 })
@@ -83,7 +83,8 @@ async function copy(): Promise<void> {
 }
 
 function refreshSnapshot(): void {
-  imageUrl.value = api.snapshotUrl(cid.value)
+  // a nonce, not the 5 s bucket: a second click within 5 s must still fetch a new frame
+  imageUrl.value = api.snapshotUrl(cid.value, Date.now())
 }
 
 function onKey(e: KeyboardEvent): void {

@@ -249,7 +249,8 @@ class PlateReader:
             return None
         with self._lock:  # ORT sessions are thread-safe, but the pipeline object keeps small state
             results = alpr.predict(car_crop)
-        best = None
+        best, best_key = None, None
+        h, w = car_crop.shape[:2]
         for r in results:
             if r.ocr is None:
                 continue
@@ -258,12 +259,17 @@ class PlateReader:
             conf *= float(r.detection.confidence) ** 0.25
             text, valid = normalize_kz(r.ocr.text)
             bb = r.detection.bounding_box
-            h, w = car_crop.shape[:2]
             x1, y1, x2, y2 = max(0, bb.x1), max(0, bb.y1), min(w, bb.x2), min(h, bb.y2)
             crop = car_crop[y1:y2, x1:x2].copy() if x2 > x1 and y2 > y1 else None
             cand = PlateRead(text if text else NA_PLATE, round(conf, 3), valid, crop)
-            if best is None or (cand.valid_kz, cand.conf) > (best.valid_kz, best.conf):
-                best = cand
+            # in a tight row the crop also holds a neighbour's plate at its edge: this car's plate
+            # sits near the horizontal centre, in the lower part of the box
+            cx = ((bb.x1 + bb.x2) / 2) / max(1, w)
+            cy = ((bb.y1 + bb.y2) / 2) / max(1, h)
+            place = max(0.1, 1.0 - 1.2 * abs(cx - 0.5)) * (1.0 if cy >= 0.35 else 0.5)
+            key = (cand.valid_kz, conf * place)
+            if best_key is None or key > best_key:
+                best, best_key = cand, key
         return best
 
 
@@ -286,16 +292,52 @@ class PlateManager:
         self.voters: dict[int, PlateVoter] = {}
         self._last_seq: dict[int, int] = {}
         self._fails: dict[int, int] = {}
+        self._prior: dict[int, PlateRead] = {}   # plate before a reverify, shown until a new read lands
+        # every_k and the failure backoff count *processed* frames of this camera: the frame seq
+        # counts ingested frames, which run far ahead when the camera is processed at 1 fps
+        self._n = 0
+
+    def reverify(self, track_ids) -> None:
+        """The tracker found these tracks again after a long gap: it may be another car standing on
+        the same spot. Start a fresh vote (and read soon), keeping the old plate as a fallback."""
+        for tid in track_ids:
+            v = self.voters.get(tid)
+            if v is None:
+                continue
+            best = v.best()
+            if best.text != NA_PLATE:
+                # shown until a new read lands, but no longer as a confident identity: the car on the
+                # spot may be another one, so modules must not treat it as a strong read
+                self._prior[tid] = PlateRead(best.text, round(min(best.conf, 0.5), 3), best.valid_kz, best.crop)
+            self.voters[tid] = PlateVoter()
+            self._fails.pop(tid, None)
+            self._last_seq.pop(tid, None)
 
     def _due(self, t: Track, seq: int) -> bool:
         fails = self._fails.get(t.track_id, 0)
-        gap = self.every_k * (1 if fails < self.max_failures else 4)
+        gap = self.every_k * (1 if fails < self.max_failures else 4 if fails < 3 * self.max_failures else 16)
         return seq - self._last_seq.get(t.track_id, -10**9) >= gap
 
-    def process(self, image: np.ndarray, tracks: list[Track], seq: int) -> None:
+    def process(self, image: np.ndarray, tracks: list[Track], seq: int | None = None) -> None:
+        """`seq` is accepted for compatibility and ignored; reads are rationed per processed frame."""
+        self._n += 1
+        seq = self._n
         budget = self.max_reads_per_frame
         h, w = image.shape[:2]
-        order = sorted(tracks, key=lambda t: (t.stationary_since is None, -(t.bbox[3] - t.bbox[1])))
+        # who gets the (single) read this frame: tracks never tried first, so a car driving past a
+        # gate is read before it leaves; then tracks still without a valid plate that are not
+        # failing; then the rest. Within a tier the fewest failed attempts first (a parked car can
+        # wait, a passing one cannot), then stationary cars, then the biggest boxes.
+        def tier(t: Track) -> int:
+            v = self.voters.get(t.track_id)
+            if t.track_id not in self._last_seq:
+                return 0
+            if v is None or not v.best().valid_kz:
+                return 1 if self._fails.get(t.track_id, 0) < self.max_failures else 3
+            return 2
+
+        order = sorted(tracks, key=lambda t: (tier(t), self._fails.get(t.track_id, 0), t.stationary_since is None,
+                                              -(t.bbox[3] - t.bbox[1])))
         for t in order:
             v = self.voters.setdefault(t.track_id, PlateVoter())
             if budget > 0 and t.cls in (VehicleClass.car, VehicleClass.truck, VehicleClass.bus) \
@@ -317,10 +359,16 @@ class PlateManager:
                     if r is not None:
                         # bigger boxes give sharper plates: weight by height
                         v.add(r, weight=min(2.0, (y2 - y1) / 120.0 + 0.5))
-            t.plate = v.best()
+            best = v.best()
+            if best.text == NA_PLATE and t.track_id in self._prior:
+                best = self._prior[t.track_id]
+            elif best.text != NA_PLATE:
+                self._prior.pop(t.track_id, None)
+            t.plate = best
 
     def forget(self, track_ids) -> None:
         for tid in track_ids:
             self.voters.pop(tid, None)
             self._last_seq.pop(tid, None)
             self._fails.pop(tid, None)
+            self._prior.pop(tid, None)

@@ -53,7 +53,7 @@ const kztAxis = (v: number) => (v >= 1000 ? `${groupDigits(v / 1000)} ${t('reven
       :loading="q.loading.value && !q.data.value"
       :error="q.error.value"
       :empty="empty"
-      :empty-title="t('revenue.empty')"
+      :empty-title="t('revenue.empty')" icon="signal"
       :empty-text="t('revenue.empty_text')"
       shape="block"
       @retry="q.run()"

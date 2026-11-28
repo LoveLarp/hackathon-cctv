@@ -18,7 +18,7 @@
     "export_csv": "Export CSV", "prev": "Previous", "next": "Next", "refresh": "Refresh"
   },
   "state": {
-    "loading": "Loading", "error_title": "Could not load this", "network": "The server is not answering. Check that it is running on localhost:8000.",
+    "loading": "Loading", "error_title": "Couldn't load this", "network": "No connection to the server. Check that it is running (localhost:8000) and try again.",
     "retry": "Try again", "empty_title": "Nothing here yet"
   },
   "time": {
@@ -28,7 +28,7 @@
   "login": {
     "place": "Video surveillance console", "title": "Sign in", "username": "Username", "password": "Password",
     "submit": "Sign in", "signing_in": "Signing in…", "fill_both": "Enter the username and the password.",
-    "bad_credentials": "Wrong username or password.", "mock_hint": "Demo data: any username and any password work."
+    "bad_credentials": "Wrong username or password. Please try again.", "mock_hint": "Demo data: any username and any password work."
   },
   "setup": {
     "kicker": "First start", "title": "Set up the console",
@@ -49,8 +49,8 @@
   "wall": {
     "grid": "Grid size", "grid_n": "{n} per screen", "group": "Group", "all_groups": "All groups",
     "ledger": "Ledger", "no_cameras": "No cameras yet",
-    "no_cameras_text": "Add the first camera: pick a brand preset or find it on the network, test the stream, then draw its zones.",
-    "none_in_filter": "No camera in this group feeds the selected module.",
+    "no_cameras_text": "Add the first one: choose a brand or find it on the network, check the picture, then draw the zones.",
+    "none_in_filter": "No camera in this group works with the selected module. Choose another group or module above.",
     "sum_timers": "timers {n}", "sum_viol": "violations {n}", "sum_parked": "parked {n}"
   },
   "live": { "paused": "pause" },
@@ -63,11 +63,12 @@
     "add": "Add camera", "add_first": "Add the first camera", "name": "Name", "location": "Address", "group": "Group",
     "modules": "Modules", "geometry": "Zones", "no_zones": "no zones", "draw": "Draw zones", "disable": "Disable",
     "enable": "Enable", "enabled": "Camera enabled", "delete_q": "Delete the camera and its zones?", "deleted": "Camera deleted",
-    "not_found": "This camera does not exist", "show_zones": "Show zones", "infer_size": "Inference size", "source": "Source",
-    "fps_cap": "Frame rate cap", "zones": "Zones on this camera", "no_zones_long": "No zones yet, so nothing is measured here.",
+    "not_found": "Camera not found. It may have been deleted.", "show_zones": "Show zones", "infer_size": "Inference size", "source": "Source",
+    "fps_cap": "Frame rate cap", "zones": "Zones on this camera", "no_zones_long": "No zones yet. Draw them so the camera can start measuring.",
     "recent_photos": "Latest photos", "no_module_here": "This camera feeds no module that is shown now."
   },
   "wizard": {
+    "browse": "Browse video…", "uploading": "Uploading…", "uploaded": "Uploaded", "file_hint": "A path on the server, or press Browse to upload a clip from this computer.",
     "title": "Add a camera", "edit_title": "Edit camera",
     "s_source": "Source", "s_connection": "Connection", "s_test": "Test", "s_details": "Details",
     "source_type": "Source type", "brand": "Brand preset", "other_brand": "Other brand",
@@ -79,7 +80,7 @@
     "manual_url": "Edit the URL by hand", "password_keep": "leave empty to keep",
     "rtsp_tcp_hint": "RTSP runs over TCP to survive packet loss on long links.",
     "test_hint": "The server opens the stream once and returns a frame.", "test_run": "Test connection", "testing": "Connecting…",
-    "test_ok": "Stream works", "test_fail": "No picture",
+    "test_ok": "Stream works", "test_fail": "No picture yet",
     "tip_network": "Can this computer reach the camera? Try pinging the IP.",
     "tip_creds": "Check the username and password set in the camera's web page.",
     "tip_channel": "On a recorder (NVR) pick the right channel number.",
@@ -104,6 +105,7 @@
     "hint_polygon": "Click to place points. Enter or a click on the first point closes the shape. Esc cancels.",
     "hint_space": "Click the 4 corners of the bay.", "hint_gate": "Click the two ends of the line cars cross.",
     "no_snapshot": "No snapshot from this camera", "unsaved": "Unsaved changes", "all_saved": "Saved",
+    "loading_frame": "Loading the camera frame…", "locked_hint": "Zones can be edited once a frame from the camera has loaded — press New snapshot to try again.",
     "new_snapshot": "New snapshot", "saved": "Saved {n} zones", "leave_q": "Leave without saving the zones?",
     "copy_title": "Copy to another camera", "copy_hint": "Replaces the other camera's zones with these. Useful after moving a camera or for a twin view.",
     "copy_target": "Choose a camera", "copy_run": "Copy zones", "copied": "Zones copied to {name}",
@@ -113,10 +115,10 @@
   },
   "yl": {
     "title": "Yellow Line · review queue", "live_timers": "Standing in yellow zones", "no_timers": "No car is standing in a yellow zone.",
-    "queue": "To review", "open_queue": "Open the queue", "queue_empty": "Queue is clear",
+    "queue": "To review", "open_queue": "Open the queue", "queue_empty": "All clear",
     "queue_empty_text": "New violations appear here with their photos as soon as a timer runs out.",
-    "none_found": "No violations match", "repeat": "repeat", "repeat_year": "repeat within a year",
-    "review": "Review", "pick": "Pick a violation on the left.",
+    "none_found": "No violations match these filters", "repeat": "repeat", "repeat_year": "repeat within a year",
+    "review": "Review", "pick": "Choose a violation from the list to review it.",
     "rule_yellow_1_4": "No stopping", "rule_yellow_1_10": "No parking", "rule_yellow_1_17": "Bus stop / taxi stand",
     "before": "Stopped", "after": "Flagged", "started": "Stopped at", "flagged": "Flagged at", "ended": "Left at",
     "still_there": "still there", "limit": "Allowed", "duration": "Standing", "zone": "Zone",
@@ -139,7 +141,7 @@
     "still_parked": "still parked", "close_manually": "Close the session", "closed_manually": "Session closed",
     "tariff_line": "First {grace} min free, then {day} per hour by day, {night} at night.",
     "map": "Lot map", "free": "free", "occupancy": "Occupancy", "no_lots": "No camera watches paid spaces",
-    "no_lots_text": "Give a camera the Parking module and draw its spaces.", "no_spaces": "No spaces drawn yet.",
+    "no_lots_text": "Give a camera the Parking module and draw its spaces.", "no_spaces": "No spaces yet. Draw them on the camera picture.",
     "sum_free": "of {total} spaces free", "sum_owed": "owed now", "sum_today": "taken today",
     "no_sessions": "No sessions for this filter", "no_sessions_text": "Pick another day or clear the plate search.",
     "rows_total": "Sessions: {n}"
@@ -164,7 +166,7 @@
   "history": {
     "title": "Photo history", "timeline": "Timeline of the day", "scrub_hint": "Drag along the bar or use ← → to step",
     "colour": "Colour", "body": "Body", "module": "Module", "reason": "Event", "zone": "Zone", "track": "Track",
-    "empty": "No photos", "empty_text": "No photo matches these filters on this day.", "count": "Shown {n} of {total}",
+    "empty": "No photos for this day", "empty_text": "Try another day or clear the filters.", "count": "Shown {n} of {total}",
     "more": "Load more", "only_plate": "Only this plate", "open": "Open history"
   },
   "plates": {
@@ -172,7 +174,7 @@
     "add": "Add plate", "edit": "Edit plate", "import": "Import CSV / XLSX", "search_ph": "Plate, owner or note",
     "category": "Category", "owner": "Owner", "valid": "Valid", "valid_from": "Valid from", "valid_to": "Valid to", "note": "Note",
     "open_ended": "no end", "saved": "Plate saved", "will_save_as": "Saved as",
-    "empty": "The database is empty", "empty_text": "Import a CSV or XLSX list, or add plates one by one.", "none_found": "No plate matches"
+    "empty": "The database is empty", "empty_text": "Import a CSV or XLSX list, or add plates one by one.", "none_found": "Nothing found. Check the spelling or clear the search."
   },
   "import": {
     "s_file": "File", "s_map": "Columns", "s_result": "Result", "drop": "Drop a CSV or XLSX file here, or click to choose",
@@ -194,7 +196,8 @@
     "upload": "Upload and open first frame", "uploading": "Uploading…",
     "zones_hint": "Draw the zones on the first frame of the clip, as you would on a camera.", "zones_n": "zones {n}",
     "process": "Start processing", "processing": "Processing the clip", "fps": "{n} fps", "events_so_far": "events {n}",
-    "processing_hint": "You can leave this page; the job keeps running on the server.", "failed": "Processing failed",
+    "processing_hint": "You can leave this page; the job keeps running on the server.", "failed": "Couldn't process the clip",
+    "results_failed": "The clip is processed, but the results didn't load. We'll keep trying, or press Try again.",
     "result": "Events: {n}", "result_viol": "violations {n}", "result_pk": "sessions closed {n}, {kzt}",
     "dl_mp4": "Annotated MP4", "dl_csv": "Events CSV", "events": "Events", "no_events": "No events in this clip.",
     "mock_note": "Demo data: the player shows your original clip; the server returns it with boxes and timers drawn on."
@@ -204,8 +207,8 @@
     "add_channel": "Add channel", "add_rule": "Add rule", "name": "Name", "saved": "Saved",
     "cfg_bot_token": "Bot token", "cfg_chat_id": "Chat ID", "cfg_url": "URL", "cfg_host": "Broker host", "cfg_port": "Port", "cfg_topic": "Topic",
     "test": "Send test", "testing": "Sending…", "test_ok": "test delivered", "test_fail": "test failed",
-    "no_channels": "No channels", "no_channels_text": "Add a Telegram bot, a webhook or an MQTT broker to send alerts to.",
-    "no_rules": "No rules", "when": "When", "threshold": "Lot full at, %", "cameras": "Cameras", "send_to": "Send to",
+    "no_channels": "No channels yet", "no_channels_text": "Add a Telegram bot, a webhook or an MQTT broker to send alerts to.",
+    "no_rules": "No rules yet", "when": "When", "threshold": "Lot full at, %", "cameras": "Cameras", "send_to": "Send to",
     "no_history": "No alerts sent yet", "message": "Message", "channel": "Channel", "retry": "Retry"
   },
   "users": {
@@ -213,7 +216,7 @@
     "roles_hint": "Admin: everything. Operator: reviews violations, edits plates and zones. Viewer: looks only.",
     "keys": "API keys", "keys_hint": "For integrations such as an occupancy board. Read keys only read; ingest keys can push frames.",
     "add_key": "New API key", "scope": "Access", "scope_read": "read", "scope_ingest": "ingest", "created_at": "Created",
-    "last_used": "Last used", "revoke": "Revoke", "no_keys": "No API keys", "key_once": "Copy the key now; it is shown only once."
+    "last_used": "Last used", "revoke": "Revoke", "no_keys": "No API keys yet", "key_once": "Copy the key now; it is shown only once."
   },
   "settings": {
     "title": "Settings", "saved": "Settings saved", "general": "General", "lang_default": "Default language", "modules": "Modules on this site",
@@ -227,7 +230,7 @@
   },
   "system": {
     "title": "System health", "cpu": "CPU", "mem": "Memory", "uptime": "Uptime", "ws_open": "connected",
-    "workers": "Inference workers", "busy": "Busy", "infer_ms": "Inference, ms", "logs": "Recent log", "no_logs": "The log is empty"
+    "workers": "Inference workers", "busy": "Busy", "infer_ms": "Inference, ms", "logs": "Recent log", "no_logs": "The log is empty for now"
   },
   "enum": {
     "cls": { "car": "Car", "truck": "Truck", "bus": "Bus", "motorcycle": "Motorcycle" },

@@ -65,7 +65,7 @@ function tone(x: SessionDTO): string {
       :loading="q.loading.value && !q.data.value"
       :error="q.error.value"
       :empty="!!q.data.value && !rows.length"
-      :empty-title="t('pk.no_sessions')"
+      :empty-title="t('pk.no_sessions')" icon="receipt"
       :empty-text="t('pk.no_sessions_text')"
       @retry="q.run()"
     >

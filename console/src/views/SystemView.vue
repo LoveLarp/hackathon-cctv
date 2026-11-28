@@ -81,7 +81,7 @@ function logTone(line: string): string {
 
     <section class="section">
       <h2>{{ t('system.logs') }}</h2>
-      <StateBlock :loading="logs.loading.value && !logs.data.value" :error="logs.error.value" :empty="!!logs.data.value && !logs.data.value.length" :empty-title="t('system.no_logs')" @retry="logs.run()">
+      <StateBlock :loading="logs.loading.value && !logs.data.value" :error="logs.error.value" :empty="!!logs.data.value && !logs.data.value.length" :empty-title="t('system.no_logs')" icon="file" @retry="logs.run()">
         <pre class="logs mono"><span v-for="(l, i) in logs.data.value ?? []" :key="i" :class="logTone(l)">{{ l }}
 </span></pre>
       </StateBlock>

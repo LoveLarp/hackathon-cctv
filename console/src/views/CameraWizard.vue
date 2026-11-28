@@ -3,7 +3,7 @@ import { computed, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
-import type { CameraInput, CameraTestResult, DiscoveredDevice, ModuleName, PresetKey, SourceType } from '../api/types'
+import type { CameraInput, CameraTestResult, DiscoveredDevice, ModuleName, PresetKey, SourceType, UploadedVideo } from '../api/types'
 import { useAsync, errorText } from '../lib/useAsync'
 import { useLive } from '../stores/live'
 import { useToast } from '../stores/toast'
@@ -86,6 +86,26 @@ function useDevice(d: DiscoveredDevice): void {
   pickPreset(k ?? null)
   if (!form.name) form.name = `${d.manufacturer ?? ''} ${d.ip}`.trim()
   step.value = 2
+}
+
+// Video file upload (file source): the server stores the clip and gives back its path
+const uploading = ref(false)
+const uploaded = ref<UploadedVideo | null>(null)
+const uploadError = ref<string | null>(null)
+async function browseVideo(file: File | undefined): Promise<void> {
+  if (!file) return
+  uploading.value = true
+  uploadError.value = null
+  try {
+    const v = await api.uploadCameraVideo(file)
+    uploaded.value = v
+    form.url = v.path
+    if (!form.name.trim()) form.name = v.filename.replace(/\.[^.]+$/, '')
+  } catch (e) {
+    uploadError.value = errorText(e)
+  } finally {
+    uploading.value = false
+  }
 }
 
 // Test connection
@@ -244,9 +264,28 @@ const urlPlaceholder: Record<SourceType, string> = {
             :aria-invalid="!!form.url && !!urlProblem"
           />
           <span v-if="form.url && urlProblem" class="err-text">{{ urlProblem }}</span>
+          <span v-else-if="form.source_type === 'file'" class="hint">{{ t('wizard.file_hint') }}</span>
           <span v-else-if="form.source_type === 'rtsp'" class="hint">{{ t('wizard.rtsp_tcp_hint') }}</span>
         </label>
-        <template v-if="form.source_type !== 'rtsp' || !form.preset">
+        <div v-if="form.source_type === 'file'" class="browse">
+          <label class="btn" :class="{ disabled: uploading }">
+            <Icon name="file" :size="16" />{{ uploading ? t('wizard.uploading') : t('wizard.browse') }}
+            <input
+              type="file"
+              accept="video/*,.mkv,.ts,.mpg,.mpeg"
+              class="sr-only"
+              :disabled="uploading"
+              @change="browseVideo(($event.target as HTMLInputElement).files?.[0]); ($event.target as HTMLInputElement).value = ''"
+            />
+          </label>
+          <span v-if="uploaded && form.url === uploaded.path" class="small">
+            <span class="chip ok">{{ t('wizard.uploaded') }}</span>
+            <b>{{ uploaded.filename }}</b>
+            <span class="num muted"> · {{ uploaded.width }} × {{ uploaded.height }} · {{ Math.round(uploaded.duration_s) }} s</span>
+          </span>
+          <span v-else-if="uploadError" class="err-text small" role="alert">{{ uploadError }}</span>
+        </div>
+        <template v-if="form.source_type !== 'file' && (form.source_type !== 'rtsp' || !form.preset)">
           <div class="grid-form">
             <label class="field"><span>{{ t('login.username') }}</span><input v-model="form.username" class="input" autocomplete="off" /></label>
             <label class="field"><span>{{ t('login.password') }}</span><input v-model="form.password" class="input" type="password" autocomplete="new-password" /></label>
@@ -351,7 +390,8 @@ const urlPlaceholder: Record<SourceType, string> = {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px;
+  min-height: 40px;
+  padding: 0 10px;
   border: 0;
   border-radius: var(--r-s);
   background: none;
@@ -361,18 +401,20 @@ const urlPlaceholder: Record<SourceType, string> = {
   text-align: left;
   cursor: pointer;
 }
+.steps button:hover {
+  background: var(--hover);
+}
 .steps button[aria-current='step'] {
-  background: var(--surface);
+  background: var(--accent-soft);
   color: var(--ink);
-  box-shadow: inset 0 0 0 1px var(--line);
 }
 .n {
   display: inline-grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-s);
+  border-radius: 50%;
   font-size: var(--fs-s);
 }
 [aria-current='step'] .n {
@@ -381,17 +423,19 @@ const urlPlaceholder: Record<SourceType, string> = {
   color: var(--accent-ink);
 }
 .done .n {
-  border-color: var(--ok);
+  border-color: var(--ok-soft);
+  background: var(--ok-soft);
   color: var(--ok);
 }
 .pane {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  padding: 18px;
+  gap: 16px;
+  padding: 22px;
   border: 1px solid var(--line);
   border-radius: var(--r-m);
   background: var(--surface);
+  box-shadow: var(--shadow-card);
 }
 .seg.wrap {
   flex-wrap: wrap;
@@ -406,16 +450,19 @@ const urlPlaceholder: Record<SourceType, string> = {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
-  padding: 10px 12px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-s);
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-m);
   background: var(--surface);
   color: var(--ink);
   font: inherit;
   text-align: left;
   cursor: pointer;
   overflow-wrap: anywhere;
+}
+.brand:hover {
+  border-color: var(--line-strong);
 }
 .brand[aria-pressed='true'] {
   border-color: var(--accent-line);
@@ -441,26 +488,38 @@ const urlPlaceholder: Record<SourceType, string> = {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
-  padding: 8px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--line);
 }
 .found li .btn {
   margin-left: auto;
 }
+.browse {
+  display: flex;
+  align-items: center;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+  margin-top: -4px;
+}
+.browse .btn.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
 .manual {
   margin-top: -4px;
 }
 .url-echo {
-  padding: 6px 8px;
+  padding: 8px 10px;
   border-radius: var(--r-s);
   background: var(--sunken);
+  color: var(--ink-2);
   overflow-wrap: anywhere;
 }
 .shot {
   width: 100%;
   max-width: 560px;
   aspect-ratio: 16 / 9;
-  border-radius: var(--r-s);
+  border-radius: var(--r-m);
   object-fit: cover;
 }
 .result {
@@ -483,7 +542,7 @@ const urlPlaceholder: Record<SourceType, string> = {
 }
 .enabled {
   align-self: end;
-  min-height: 32px;
+  min-height: var(--control-h);
 }
 .nav-row {
   display: flex;

@@ -362,9 +362,9 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
 }
 .vrow {
   display: flex;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 0;
   border-bottom: 1px solid var(--line);
   background: none;
@@ -374,7 +374,7 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
   cursor: pointer;
 }
 .vrow:hover {
-  background: var(--sunken);
+  background: var(--hover);
 }
 .vrow.sel {
   background: var(--accent-soft);
@@ -544,6 +544,16 @@ figcaption {
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
+/* The decision is the one thing to do on this screen: keep it in reach on a 768 px monitor. */
+.decide {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 16px -16px -16px;
+  padding: 12px 16px;
+  border-radius: 0 0 var(--r-m) var(--r-m);
+  background: var(--surface);
+}
 .big-btn {
   min-height: 40px;
   padding: 0 18px;
@@ -563,7 +573,10 @@ figcaption {
   gap: 6px;
 }
 .reason {
-  padding: 5px 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-h-s);
+  padding: 0 12px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-s);
   cursor: pointer;
@@ -575,7 +588,7 @@ figcaption {
   background: var(--accent-soft);
 }
 .reason:focus-within {
-  outline: 2px solid var(--accent-line);
+  outline: 2px solid var(--focus);
 }
 @media (max-width: 1100px) {
   .facts {

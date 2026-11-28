@@ -99,7 +99,7 @@ const billable = computed(() => open.value.filter((s) => s.state === 'billable')
   align-items: center;
   gap: 2px 8px;
   width: 100%;
-  padding: 7px 0;
+  padding: 9px 4px;
   border: 0;
   border-bottom: 1px dashed var(--line);
   background: none;
@@ -109,7 +109,7 @@ const billable = computed(() => open.value.filter((s) => s.state === 'billable')
   cursor: pointer;
 }
 .line:hover {
-  background: var(--sunken);
+  background: var(--hover);
 }
 .t {
   color: var(--muted);

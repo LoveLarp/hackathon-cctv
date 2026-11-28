@@ -24,7 +24,7 @@ Both modules share:
 ## Run
 
 ```bash
-cd ~/hackathon
+cd ~/hackathon-cctv                              # models live in ~/hackathon/models (MODELS_DIR)
 .venv/bin/python app.py                          # desktop window (if pywebview is installed), otherwise opens the browser
 .venv/bin/python app.py --headless --port 8000   # server only → http://localhost:8000
 .venv/bin/python app.py --engine fake            # simulated cameras, no CV models needed (UI demo)
@@ -42,7 +42,7 @@ On first start the console asks you to create the admin account and choose a lan
 - **Models:** `python tools/export_models.py` puts YOLO11n (OpenVINO INT8), CLIP and the plate models into `models/`.
 - **Console:** `cd console && npm ci && npm run build`. For dev with mock data: `npm run dev:mock`.
 - **Fake RTSP cameras for demos:** `tools/fake_rtsp.sh` (mediamtx; falls back to ffmpeg MJPEG).
-- **Tests:** `.venv/bin/python -m pytest tests -q` runs 232 tests (engine, API, modules).
+- **Tests:** `.venv/bin/python -m pytest tests -q` runs the engine, API and module tests (about 260).
 
 ## Layout
 | Path | What |
@@ -66,6 +66,19 @@ The laptop is a Celeron N4120 with 4 cores, no AVX2, 3 GB RAM and no GPU.
   - 4 parking sessions closed with **100 ₸** each, which is correct: 30 scaled minutes at 200 ₸/h
   - annotated H.264 MP4 and CSV produced
 - **Speed:** YOLO11n INT8 runs at about 150 ms per frame at 416 px, which is **about 6.5 detected frames per second in total**, shared fairly by all cameras. Plate reading costs about 0.3–0.6 s per read and CLIP about 0.5 s per car (once per car). A modern i5 or a small GPU gives several times more.
+
+## Tracking robustness (2026-11-27)
+An adversarial test pass found identity bugs between the tracker and the modules; they are fixed and
+covered by tests (`tests/engine/test_engine_tracker.py`, `tests/modules/test_pk_identity.py`):
+- a reconnected camera is processed again at once (frame numbers are global, not per connection);
+- track life is measured in seconds (4 s moving, 30 s parked), so a car hidden by a bus keeps its id
+  at any processing rate, and after a camera was offline a new car never inherits an old car's parking time;
+- detections at 0.35–0.5 confidence start tracks (20 % of real-clip detections used to be ignored);
+- a stationarity flicker or an id change on a parked car keeps one violation and one parking session;
+  another car on the same spot opens a new session; exit time is the last real sighting;
+- gate lines have hysteresis, gate-out prefers the exact plate, and cross-camera linking never merges two
+  cars seen together on one camera, cars with different region codes, or chains of near-matches;
+- testing mode stretches physical tolerances by the speed-up, so results match live behaviour.
 
 ## Known limits and next steps
 - **Plates on wide 640 px views come out as `NA`.** This is expected: ALPR needs a plate camera or a close view. The operator types the plate into the review queue, and the PDF can't be confirmed without it.

@@ -104,3 +104,12 @@ def test_job_progress_on_ws(api, clip):
                 if msg["data"]["state"] in ("done", "error"):
                     break
     assert states[0] == "processing" and states[-1] == "done"
+
+
+def test_job_services_expose_the_clock_scale(tmp_path):
+    from api.jobs import JobServices, _JobState
+    from modules.common.runtime import clock_scale
+
+    st = _JobState("j1", [], 30.0, 0.0, tmp_path, None)
+    assert clock_scale(JobServices(None, st, "parking", None)) == 30.0
+    assert clock_scale(object()) == 1.0

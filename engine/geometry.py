@@ -233,3 +233,17 @@ def realign_polygons(polys: Sequence[Sequence[Point]], src4: Sequence[Point], ds
 
 def scale_polygon(poly: Sequence[Point], sx: float, sy: float) -> Polygon:
     return [(x * sx, y * sy) for x, y in poly]
+
+
+def in_boundary(pt: Point, polys: Sequence[Sequence[Point]], tol: float = 0.0) -> bool:
+    """Is `pt` inside any of the polygons, or within `tol` pixels of one's edge?"""
+    for poly in polys:
+        if len(poly) < 3:
+            continue
+        if point_in_polygon(pt, poly):
+            return True
+        if tol > 0:
+            import cv2
+            if cv2.pointPolygonTest(np.asarray(poly, dtype=np.float32), (float(pt[0]), float(pt[1])), True) >= -tol:
+                return True
+    return False

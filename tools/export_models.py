@@ -1,6 +1,6 @@
 """One-off model preparation. Needs the `build` extras (ultralytics, torch, open_clip).
 
-    /home/aibar/hackathon/.venv/bin/python tools/export_models.py [--skip-yolo] [--skip-alpr] [--skip-clip] [--int8]
+    /home/aibar/hackathon-cctv/.venv/bin/python tools/export_models.py [--skip-yolo] [--skip-alpr] [--skip-clip] [--int8]
 
 Writes into MODELS_DIR (default /home/aibar/hackathon/models):
   yolo11n.pt, yolo11n.onnx, yolo11n_openvino_model/ (FP16), optionally yolo11n_int8_openvino_model/

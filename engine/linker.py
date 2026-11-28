@@ -1,7 +1,12 @@
 """Cross-camera linking: give tracks on different cameras the same `global_id` when their plates agree.
 
-A plate matches an earlier sighting if it is equal, or within Levenshtein distance 1 (rapidfuzz),
-and the earlier sighting was seen within `window_s`. NA / invalid plates are never linked.
+A plate matches an earlier sighting if it is equal, or within Levenshtein distance 1 (rapidfuzz)
+with the same region digits, and the earlier sighting was seen within `window_s`. NA / invalid plates
+are never linked. Guards against merging different cars:
+- two tracks seen at the same time on the same camera are never the same car;
+- a fuzzy match must be close to every plate already linked under that global id (no chains
+  100AAA01 ~ 100AAA02 ~ 100AAB02);
+- when a track's plate changes to one that no longer matches, it leaves its old global id.
 """
 from __future__ import annotations
 
@@ -21,6 +26,7 @@ class _Sighting:
     camera_id: int
     track_id: int
     last_ts: float
+    first_ts: float = 0.0
 
 
 def plates_match(a: str, b: str, max_dist: int = 1) -> bool:
@@ -29,6 +35,10 @@ def plates_match(a: str, b: str, max_dist: int = 1) -> bool:
     if a == b:
         return True
     if abs(len(a) - len(b)) > max_dist:
+        return False
+    # the trailing region code (e.g. 02 Almaty) is printed large and read reliably: a difference
+    # there is a different car, not a misread
+    if len(a) >= 2 and len(b) >= 2 and a[-2:].isdigit() and b[-2:].isdigit() and a[-2:] != b[-2:]:
         return False
     return Levenshtein.distance(a, b, score_cutoff=max_dist) <= max_dist
 
@@ -66,26 +76,42 @@ class Linker:
                 mine.last_ts = track.last_ts
                 track.global_id = mine.global_id
                 return mine.global_id
+            others = {k: s for k, s in self._by_track.items() if k != key}
             # best match among other sightings: exact first, then most recent fuzzy
             best: _Sighting | None = None
             best_key = None
-            for k, s in self._by_track.items():
-                if k == key:
-                    continue
+            for k, s in others.items():
                 if track.last_ts - s.last_ts > self.window_s:
                     continue
+                if s.camera_id == track.camera_id and s.last_ts >= track.first_ts:
+                    continue          # both on this camera at the same time: two different cars
                 if s.plate == p.text:
                     rank = (0, -s.last_ts)
                 elif plates_match(s.plate, p.text, self.max_dist):
                     rank = (1, -s.last_ts)
                 else:
                     continue
+                if rank[0] == 1 and not all(plates_match(o.plate, p.text, self.max_dist)
+                                            for o in others.values() if o.global_id == s.global_id):
+                    continue
                 if best_key is None or rank < best_key:
                     best, best_key = s, rank
-            gid = best.global_id if best else (mine.global_id if mine else uuid.uuid4().hex[:12])
-            self._by_track[key] = _Sighting(gid, p.text, track.camera_id, track.track_id, track.last_ts)
+            if best is not None:
+                gid = best.global_id
+            elif mine is not None and plates_match(mine.plate, p.text, self.max_dist):
+                gid = mine.global_id      # a refined read of the same car
+            else:
+                gid = uuid.uuid4().hex[:12]
+            first = mine.first_ts if mine is not None else track.first_ts
+            self._by_track[key] = _Sighting(gid, p.text, track.camera_id, track.track_id, track.last_ts, first)
             track.global_id = gid
             return gid
+
+    def forget_camera(self, camera_id: int) -> None:
+        """A camera's pipeline was rebuilt: its track ids restart, so old (camera, track) keys must go."""
+        with self._lock:
+            for k in [k for k in self._by_track if k[0] == camera_id]:
+                del self._by_track[k]
 
     def sightings(self, global_id: str) -> list[tuple[int, int, str, float]]:
         with self._lock:

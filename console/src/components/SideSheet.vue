@@ -47,7 +47,7 @@ function onClick(e: MouseEvent): void {
   box-shadow: var(--shadow-pop);
 }
 .sheet::backdrop {
-  background: rgb(13 12 11 / 0.35);
+  background: var(--scrim);
 }
 .sheet[open] {
   animation: slide 200ms cubic-bezier(0.23, 1, 0.32, 1);

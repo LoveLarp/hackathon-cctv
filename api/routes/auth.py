@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import time
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlmodel import Session, func, select
 
@@ -86,6 +86,24 @@ def setup(body: SetupIn, ctx: AppContext = Depends(get_ctx)):
         s.commit()
         s.refresh(u)
     ctx.settings.update({"language_default": body.language, "modules_enabled": mods or list(MODULES)})
+    return {"token": make_token(ctx.secret, u), "user": user_dict(u)}
+
+
+LOCAL_HOSTS = {"127.0.0.1", "::1", "localhost"}
+
+
+@router.post("/login/local")
+def login_local(request: Request, ctx: AppContext = Depends(get_ctx)):
+    """No password on the computer that runs the server: a request from localhost is signed in as
+    the first admin. Other computers on the LAN still need a password. Switch off with the setting
+    `auth.local_auto_login = false`."""
+    host = request.client.host if request.client else ""
+    if host not in LOCAL_HOSTS or not ctx.settings.get("auth.local_auto_login", True):
+        raise HTTPException(403, "password required")
+    with Session(ctx.db) as s:
+        u = s.exec(select(User).where(User.role == "admin").order_by(User.id)).first()
+    if u is None:
+        raise HTTPException(409, "no admin yet: finish setup first")
     return {"token": make_token(ctx.secret, u), "user": user_dict(u)}
 
 

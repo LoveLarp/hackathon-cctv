@@ -42,11 +42,24 @@ const handle = computed(() => 9 * scale.value)
 
 function onImg(e: Event): void {
   const im = e.target as HTMLImageElement
-  W.value = im.naturalWidth || 1280
-  H.value = im.naturalHeight || 720
+  if (!im.naturalWidth || !im.naturalHeight) {
+    imgState.value = 'error'
+    return
+  }
+  W.value = im.naturalWidth
+  H.value = im.naturalHeight
   imgState.value = 'ok'
 }
 watch(() => props.imageUrl, () => (imgState.value = 'loading'))
+/** Zones live in the frame's pixel space: until a frame has loaded that space is unknown, so editing geometry
+ *  is blocked (a default size would save zones in the wrong coordinates and clamp would cut existing ones). */
+const ready = computed(() => imgState.value === 'ok')
+watch(ready, (ok) => {
+  if (ok) return
+  draft.value = []
+  drag = null
+  cursor.value = null
+})
 
 let ro: ResizeObserver | null = null
 onMounted(() => {
@@ -174,7 +187,7 @@ function hitZone(p: Pt): Zone | null {
 }
 
 function onDown(e: PointerEvent): void {
-  if (e.button !== 0) return
+  if (e.button !== 0 || !ready.value) return
   const p = toFrame(e)
   if (tool.value !== 'select') {
     const sp = snapPt(p)
@@ -199,7 +212,7 @@ function onDown(e: PointerEvent): void {
 }
 
 function onVertexDown(e: PointerEvent, z: Zone, index: number): void {
-  if (tool.value !== 'select') return
+  if (tool.value !== 'select' || !ready.value) return
   e.stopPropagation()
   if (e.altKey) {
     removeVertex(z, index)
@@ -214,6 +227,7 @@ function onVertexDown(e: PointerEvent, z: Zone, index: number): void {
 }
 
 function onMove(e: PointerEvent): void {
+  if (!ready.value) return
   const p = toFrame(e)
   cursor.value = tool.value !== 'select' ? snapPt(p) : null
   if (!drag) return
@@ -242,6 +256,7 @@ function onUp(): void {
 }
 
 function onDbl(e: MouseEvent): void {
+  if (!ready.value) return
   if (tool.value !== 'select') {
     finishDraft()
     return
@@ -282,7 +297,7 @@ function removeSelected(): void {
 }
 function duplicate(): void {
   const z = selected.value
-  if (!z) return
+  if (!z || !ready.value) return
   const off = 24
   const copy: Zone = { ...structuredClone(z), id: tempId--, label: z.kind === 'space' ? nextLabel('space') : `${z.label} (2)`, polygon: z.polygon.map((q) => clamp([q[0] + off, q[1] + off])) }
   commit([...list.value, copy])
@@ -290,7 +305,7 @@ function duplicate(): void {
 }
 function nudge(dx: number, dy: number): void {
   const z = selected.value
-  if (!z) return
+  if (!z || !ready.value) return
   commit(list.value.map((x) => (x.id === z.id ? { ...x, polygon: x.polygon.map((q) => clamp([q[0] + dx, q[1] + dy])) } : x)))
 }
 function patch(fields: Partial<Zone>): void {
@@ -365,6 +380,7 @@ const tools = computed(() => [
   ...props.kinds.map((k) => ({ key: k as Tool, label: zoneCode(k) || en('zone', k), hot: String(ALL_KINDS.indexOf(k) + 1) })),
 ])
 const hint = computed(() => {
+  if (!ready.value) return t('geom.locked_hint')
   if (tool.value === 'select') return selected.value ? t('geom.hint_selected') : t('geom.hint_select')
   if (tool.value === 'gate') return t('geom.hint_gate')
   if (tool.value === 'space') return t('geom.hint_space')
@@ -398,11 +414,13 @@ const hint = computed(() => {
     <div class="stage-wrap">
       <div class="stage" :class="{ drawing: tool !== 'select' }">
         <img :src="imageUrl" alt="" class="snap-img" @load="onImg" @error="imgState = 'error'" />
-        <div v-if="imgState === 'loading'" class="skeleton cover" />
-        <div v-else-if="imgState === 'error'" class="cover err">{{ t('geom.no_snapshot') }}</div>
+        <div v-if="imgState === 'loading'" class="skeleton cover" role="status"><span class="sr-only">{{ t('geom.loading_frame') }}</span></div>
+        <div v-else-if="imgState === 'error'" class="cover err" role="alert">{{ t('geom.no_snapshot') }}</div>
         <svg
           ref="svg"
           class="overlay"
+          :class="{ locked: !ready }"
+          :aria-disabled="!ready"
           :viewBox="`0 0 ${W} ${H}`"
           preserveAspectRatio="none"
           @pointerdown="onDown"
@@ -556,7 +574,7 @@ const hint = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 30px;
+  min-height: var(--control-h-s);
   padding: 0 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-s);
@@ -605,6 +623,9 @@ const hint = computed(() => {
   place-items: center;
   color: var(--on-frame);
 }
+.overlay.locked {
+  pointer-events: none;
+}
 .overlay {
   position: absolute;
   inset: 0;
@@ -620,34 +641,34 @@ const hint = computed(() => {
   cursor: move;
 }
 .z-yellow_1_4 .fill {
-  fill: rgb(242 194 0 / 0.24);
-  stroke: var(--accent);
+  fill: rgb(var(--marking-rgb) / 0.24);
+  stroke: var(--marking);
 }
 .z-yellow_1_10 .fill {
-  fill: rgb(242 194 0 / 0.2);
-  stroke: var(--accent);
+  fill: rgb(var(--marking-rgb) / 0.2);
+  stroke: var(--marking);
   stroke-dasharray: 10 6;
 }
 .z-yellow_1_17 .fill {
-  fill: rgb(242 194 0 / 0.18);
-  stroke: var(--accent);
+  fill: rgb(var(--marking-rgb) / 0.18);
+  stroke: var(--marking);
   stroke-width: 1;
   stroke-dasharray: 3 4;
 }
 .zig {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--marking);
   stroke-width: 2;
   pointer-events: none;
 }
 .z-space .fill {
-  fill: rgb(245 243 238 / 0.14);
+  fill: rgb(var(--on-frame-rgb) / 0.14);
   stroke: var(--on-frame);
   stroke-width: 1.5;
 }
 .z-boundary .fill {
-  fill: rgb(245 243 238 / 0.04);
-  stroke: rgb(245 243 238 / 0.6);
+  fill: rgb(var(--on-frame-rgb) / 0.04);
+  stroke: rgb(var(--on-frame-rgb) / 0.6);
   stroke-dasharray: 14 8;
 }
 .gate-line {
@@ -667,23 +688,23 @@ const hint = computed(() => {
   fill: var(--on-frame);
   font-weight: 700;
   paint-order: stroke;
-  stroke: rgb(13 12 11 / 0.7);
+  stroke: rgb(var(--shade-rgb) / 0.7);
   stroke-width: 3px;
   pointer-events: none;
 }
 .handle {
-  fill: var(--surface);
-  stroke: var(--ink);
+  fill: var(--on-frame);
+  stroke: var(--frame-bg);
   stroke-width: 1.5;
   cursor: grab;
 }
 .handle.on,
 .handle.first {
-  fill: var(--accent);
+  fill: var(--frame-accent);
 }
 .rubber {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--frame-accent);
   stroke-width: 2;
   stroke-dasharray: 4 4;
   pointer-events: none;
@@ -729,7 +750,7 @@ const hint = computed(() => {
   cursor: pointer;
 }
 .zlist button:hover {
-  background: var(--sunken);
+  background: var(--hover);
 }
 .zlist button[aria-pressed='true'] {
   background: var(--accent-soft);

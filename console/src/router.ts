@@ -32,6 +32,7 @@ router.beforeEach(async (to) => {
   const s = useSession()
   const needsSetup = await s.checkSetup()
   if (needsSetup) return to.name === 'setup' ? true : { name: 'setup' }
+  if (!s.loggedIn) await s.tryLocalLogin()
   if (to.name === 'setup') return { name: s.loggedIn ? 'wall' : 'login' }
   if (!to.meta.public && !s.loggedIn) return { name: 'login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} }
   if (to.name === 'login' && s.loggedIn) return { name: 'wall' }

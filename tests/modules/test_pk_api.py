@@ -16,7 +16,7 @@ T0 = datetime(2026, 11, 26, 10, 0, tzinfo=ALM).timestamp()
 
 DTO_KEYS = {"id", "plate", "plate_conf", "cls", "body", "colour", "space_zone_id", "space_label", "camera_id",
             "entry_ts", "exit_ts", "duration_s", "state", "category", "amount_kzt", "entry_snapshot_id",
-            "exit_snapshot_id", "global_id"}
+            "exit_snapshot_id", "global_id", "space_snapshot_id", "track_id", "closed_by"}
 
 
 @pytest.fixture
@@ -48,6 +48,23 @@ def test_sessions_list_shape_and_filters(ctx):
     assert len(c.get("/api/parking/sessions", params={"state": "billable"}).json()) == 1
     assert len(c.get("/api/parking/sessions", params={"plate": "777kza"}).json()) == 1
     assert len(c.get("/api/parking/sessions", params={"from": T0 + 100}).json()) == 1
+
+
+def test_sessions_filter_by_camera_and_space_and_photo_fields(ctx):
+    m, c, s = ctx
+    closed_session(m, T0, 30)
+    park(m, T0 + 4000, T0 + 4020, plate="777KZA01")
+    items = c.get("/api/parking/sessions", params={"camera_id": SPACE_CAM, "space_zone_id": 30}).json()
+    assert len(items) == 2 and all(x["space_zone_id"] == 30 for x in items)
+    assert c.get("/api/parking/sessions", params={"camera_id": SPACE_CAM + 100}).json() == []
+    assert c.get("/api/parking/sessions", params={"space_zone_id": 31}).json() == []
+    assert len(c.get("/api/parking/sessions", params={"space_zone_id": 30, "limit": 1}).json()) == 1
+    closed, open_ = items[1], items[0]
+    # the space photo is the snapshot taken with the occupying track, so it carries the car crop
+    assert closed["space_snapshot_id"] and closed["space_snapshot_id"] == closed["entry_snapshot_id"]
+    snap = s.snapshots[closed["space_snapshot_id"] - 1]
+    assert snap[1] == closed["track_id"] == 1 and snap[3] == "space_occupied"
+    assert closed["closed_by"] == "space" and open_["closed_by"] is None
 
 
 def test_get_session_and_404(ctx):

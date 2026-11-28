@@ -1,6 +1,7 @@
 """Per-camera processing chain shared by live cameras and the testing runner:
 
-    ROI crop → detector → ByteTrack → plates (every K frames) → attributes (once) → linker → TrackUpdate
+    scene guard → ROI crop → detector → boundary mask → ByteTrack → attributes (colour re-sampled) → TrackUpdate
+    (licence plates are not analysed)
 """
 from __future__ import annotations
 

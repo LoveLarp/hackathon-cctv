@@ -245,8 +245,14 @@ class AttributeManager:
     sync=True runs CLIP inline (used by the testing runner for determinism).
     """
 
-    def __init__(self, mature_frames: int = 6, min_box_h: int = 40, sync: bool = False, use_clip: bool = True):
+    def __init__(self, mature_frames: int = 6, min_box_h: int = 40, sync: bool = False, use_clip: bool = True,
+                 resample_every: int = 8, vote_n: int = 5):
         self.mature_frames = mature_frames
+        # after the first pass, colour is re-sampled every `resample_every` frames and decided by a
+        # vote over the last `vote_n` samples: a different car standing under the same track id (a
+        # swap in a parking space) then shows up as a colour change instead of keeping the old look
+        self.resample_every = resample_every
+        self.vote_n = vote_n
         self.min_box_h = min_box_h
         self.sync = sync
         self.use_clip = use_clip
@@ -258,7 +264,7 @@ class AttributeManager:
             st = self._st.get(t.track_id)
             if st is None:
                 st = self._st[t.track_id] = {"n": 0, "q": -1.0, "crop": None, "body_done": False,
-                                             "attrs": VehicleAttrs(cls=t.cls)}
+                                             "attrs": VehicleAttrs(cls=t.cls), "votes": []}
             st["n"] += 1
             attrs: VehicleAttrs = st["attrs"]
             attrs.cls = t.cls
@@ -270,9 +276,22 @@ class AttributeManager:
                     st["q"] = q
                     st["crop"] = image[y1:y2, x1:x2].copy()
                     attrs.colour = colour_of(st["crop"])[0]
+                elif st["body_done"] and st["n"] % self.resample_every == 0:
+                    self._resample(st, attrs, image[y1:y2, x1:x2])
             if not st["body_done"] and st["crop"] is not None and st["n"] >= self.mature_frames:
                 self._finish(st)
             t.attrs = attrs
+
+    def _resample(self, st: dict, attrs: VehicleAttrs, crop: np.ndarray) -> None:
+        votes = st["votes"]
+        votes.append(colour_of(crop)[0])
+        del votes[:-self.vote_n]
+        if len(votes) < 3:
+            return
+        best = max(set(votes), key=votes.count)
+        if votes.count(best) * 2 > len(votes) and best != attrs.colour:
+            attrs.colour = best
+            attrs.body = BodyType.unknown      # the old body type belonged to the previous car
 
     def _finish(self, st: dict) -> None:
         st["body_done"] = True

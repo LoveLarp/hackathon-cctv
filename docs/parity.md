@@ -1,3 +1,5 @@
+> **Note (2026-11-28):** licence-plate recognition was removed from the product (no ALPR, plate DB, plate linking or plate drawing). Plate items below are historical.
+
 # Feature parity checklist
 
 The left column lists capabilities observed in the reference product (feature names only; no code is reused).

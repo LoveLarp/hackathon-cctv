@@ -250,3 +250,22 @@ def test_scene_guard_flags_a_turned_camera_and_freezes_tracks():
     for t in range(4, 10):
         up = p.process(Frame(camera_id=1, ts=float(t), image=b, seq=t + 1), [])
     assert p.scene.moved and [x.track_id for x in up.tracks] == ids and up.ended == []
+
+
+def test_attributes_follow_a_different_car_under_the_same_track_id():
+    from engine.attributes import AttributeManager
+    from engine.types import Colour, Track
+
+    am = AttributeManager(use_clip=False)
+    def frame(bgr):
+        img = np.zeros((300, 300, 3), np.uint8)
+        img[60:240, 60:240] = bgr
+        return img
+    tr = Track(camera_id=1, track_id=7, bbox=(60.0, 60.0, 240.0, 240.0), cls=VehicleClass.car, conf=0.9,
+               first_ts=0, last_ts=0, speed_px_s=0, stationary_since=0.0)
+    for _ in range(10):
+        am.process(frame((240, 240, 240)), [tr])
+    first = tr.attrs.colour
+    for _ in range(60):
+        am.process(frame((30, 30, 220)), [tr])
+    assert first != Colour.red and tr.attrs.colour == Colour.red

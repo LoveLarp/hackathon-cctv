@@ -16,13 +16,13 @@ from tests.api.stub_module import StubModule  # noqa: E402
 
 @pytest.fixture
 def stub():
-    return StubModule("yellow_line")
+    return StubModule("parking")
 
 
 @pytest.fixture
 def app(tmp_path, stub):
     return create_app(tmp_path / "data", testing=True, engine=FakeEngine(fast=True, max_fps=10),
-                      module_factories={"yellow_line": lambda: stub, "parking": lambda: StubModule("parking")})
+                      module_factories={"parking": lambda: stub})
 
 
 @pytest.fixture

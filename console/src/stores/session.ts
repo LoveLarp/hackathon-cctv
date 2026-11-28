@@ -2,10 +2,9 @@ import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 import { api } from '../api'
 import { getToken, setSession, storedUser } from '../api/auth'
-import type { Lang, ModuleName, User } from '../api/types'
+import type { Lang, User } from '../api/types'
 import { setLocale, storedLang } from '../i18n'
 
-export type ModuleView = ModuleName | 'both'
 type Theme = 'light' | 'dark'
 
 function readPref<T extends string>(key: string, allowed: T[], fallback: T): T {
@@ -30,21 +29,17 @@ export const useSession = defineStore('session', () => {
   const lang = ref<Lang>(storedLang())
   const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false
   const theme = ref<Theme>(readPref<Theme>('console.theme', ['light', 'dark'], systemDark ? 'dark' : 'light'))
-  const moduleView = ref<ModuleView>(readPref<ModuleView>('console.modules', ['yellow_line', 'parking', 'both'], 'both'))
   const setupChecked = ref(false)
   const needsSetup = ref(false)
 
   const loggedIn = computed(() => !!user.value)
   const isAdmin = computed(() => user.value?.role === 'admin')
   const canAct = computed(() => user.value?.role === 'admin' || user.value?.role === 'operator')
-  const showYellow = computed(() => moduleView.value !== 'parking')
-  const showParking = computed(() => moduleView.value !== 'yellow_line')
 
   watch(theme, (v) => {
     document.documentElement.dataset.theme = v
     writePref('console.theme', v)
   }, { immediate: true })
-  watch(moduleView, (v) => writePref('console.modules', v))
   setLocale(lang.value)
 
   async function checkSetup(): Promise<boolean> {
@@ -121,7 +116,7 @@ export const useSession = defineStore('session', () => {
   }
 
   return {
-    user, lang, theme, moduleView, needsSetup, loggedIn, isAdmin, canAct, showYellow, showParking,
+    user, lang, theme, needsSetup, loggedIn, isAdmin, canAct,
     checkSetup, login, logout, setLang, setupDone, tryLocalLogin,
   }
 })

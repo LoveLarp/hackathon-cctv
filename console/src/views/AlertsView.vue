@@ -22,7 +22,7 @@ const rules = useAsync(() => api.alertRules())
 const history = useAsync(() => api.alertHistory(50))
 
 const CFG: Record<ChannelType, string[]> = { telegram: ['bot_token', 'chat_id'], webhook: ['url'], mqtt: ['host', 'port', 'topic'] }
-const EVENTS: AlertEventType[] = ['violation_candidate', 'lot_almost_full', 'camera_offline']
+const EVENTS: AlertEventType[] = ['lot_almost_full', 'camera_offline']
 
 type ChDraft = Omit<AlertChannel, 'id'> & { id?: number }
 type RuleDraft = Omit<AlertRule, 'id'> & { id?: number }
@@ -70,10 +70,10 @@ async function testChannel(id: number): Promise<void> {
 }
 
 function newRule(): void {
-  rule.value = { event_type: 'violation_candidate', camera_ids: null, module: 'yellow_line', channel_ids: [], params: {} }
+  rule.value = { event_type: 'lot_almost_full', camera_ids: null, module: 'parking', channel_ids: [], params: {} }
 }
 function moduleFor(et: AlertEventType): AlertRule['module'] {
-  return et === 'violation_candidate' ? 'yellow_line' : et === 'camera_offline' ? null : 'parking'
+  return et === 'camera_offline' ? null : 'parking'
 }
 async function saveRule(): Promise<void> {
   if (!rule.value || !rule.value.channel_ids.length) return

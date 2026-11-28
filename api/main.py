@@ -91,7 +91,7 @@ def create_app(data_dir: str | Path = "data", testing: bool = False, *,
     @app.get("/api/modules")
     def modules_info(_: auth.Principal = Depends(auth.viewer)):
         enabled = ctx.settings.get("modules_enabled", [])
-        return [{"name": n, "loaded": n in rt.modules, "enabled": n in enabled} for n in ("yellow_line", "parking")]
+        return [{"name": n, "loaded": n in rt.modules, "enabled": n in enabled} for n in ("parking",)]
 
     @app.websocket("/ws")
     async def ws(websocket: WebSocket):

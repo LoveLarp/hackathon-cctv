@@ -27,7 +27,6 @@ const imageUrl = ref('')
 const copyTo = ref<number | ''>('')
 const copying = ref(false)
 const editor = ref<InstanceType<typeof GeometryEditor> | null>(null)
-const settings = useAsync(() => api.settings())
 
 const load = useAsync(async () => {
   const z = await api.getZones(cid.value)
@@ -42,11 +41,7 @@ watch(cid, () => void load.run())
 const dirty = computed(() => JSON.stringify(zones.value) !== saved.value)
 const kinds = computed<ZoneKind[]>(() => {
   const m = cam.value?.modules ?? []
-  return ALL_KINDS.filter((k) => (k.startsWith('yellow') ? m.includes('yellow_line') : k === 'space' || k === 'gate' ? m.includes('parking') : true))
-})
-const defaults = computed(() => {
-  const yl = settings.data.value?.yl
-  return yl ? { yellow_1_4: yl.grace_1_4, yellow_1_10: yl.limit_1_10, yellow_1_17: yl.grace_1_17 } : {}
+  return ALL_KINDS.filter((k) => (k === 'space' || k === 'gate' ? m.includes('parking') : true))
 })
 const otherCams = computed(() => live.cameras.filter((c) => c.id !== cid.value))
 
@@ -128,7 +123,6 @@ onBeforeRouteLeave(() => (dirty.value ? window.confirm(t('geom.leave_q')) : true
         :image-url="imageUrl"
         :camera-id="cid"
         :kinds="kinds"
-        :defaults="defaults"
       />
       <section class="copy">
         <h3>{{ t('geom.copy_title') }}</h3>

@@ -1,6 +1,6 @@
 // DTOs mirroring docs/contracts.md. Times are unix seconds (UTC), money is integer tenge.
 
-export type ModuleName = 'yellow_line' | 'parking'
+export type ModuleName = 'parking'
 export type Role = 'admin' | 'operator' | 'viewer'
 export type Lang = 'kk' | 'ru' | 'en'
 
@@ -81,7 +81,7 @@ export interface CameraGroup {
   camera_ids: number[]
 }
 
-export type ZoneKind = 'yellow_1_4' | 'yellow_1_10' | 'yellow_1_17' | 'space' | 'gate' | 'boundary'
+export type ZoneKind = 'space' | 'gate' | 'boundary'
 export type Pt = [number, number]
 
 export interface Zone {
@@ -123,17 +123,8 @@ export interface LiveState {
   modules: Record<string, unknown>
 }
 
-export type TimerState = 'counting' | 'paused' | 'violation'
-export interface YlTimer {
-  zone_id: number
-  track_id: number
-  elapsed_s: number
-  limit_s: number
-  state: TimerState
-}
-
 export type SnapshotReason =
-  | 'zone_enter' | 'zone_exit' | 'violation_start' | 'violation'
+  | 'zone_enter' | 'zone_exit'
   | 'space_occupied' | 'space_freed' | 'gate_in' | 'gate_out' | 'manual'
 
 export interface Snapshot {
@@ -178,49 +169,6 @@ export interface TimelineBucket {
 export type Category =
   | 'taxi' | 'route' | 'municipal' | 'emergency'
   | 'subscriber' | 'resident' | 'disabled' | 'staff'
-
-export type ViolationStatus = 'pending' | 'confirmed' | 'rejected'
-export type YellowKind = 'yellow_1_4' | 'yellow_1_10' | 'yellow_1_17'
-
-export interface Violation {
-  id: number
-  camera_id: number
-  zone_id: number
-  zone_kind: YellowKind
-  zone_label: string
-  track_id: number
-  cls: VehicleClass
-  body: BodyType
-  colour: Colour
-  started_ts: number
-  flagged_ts: number
-  ended_ts: number | null
-  duration_s: number
-  status: ViolationStatus
-  reject_reason: string | null
-  /** Manual exemption tag (taxi, route…); null when none. */
-  category?: Category | null
-  fine_mrp: number
-  fine_kzt: number
-  snapshot_ids: number[]
-}
-
-export interface ViolationQuery {
-  status?: ViolationStatus
-  camera_id?: number
-  from?: number
-  to?: number
-  limit?: number
-  offset?: number
-}
-
-export interface YlStats {
-  by_zone_kind: Record<string, number>
-  by_hour: number[]
-  confirmed: number
-  rejected: number
-  pending: number
-}
 
 export type SessionState = 'grace' | 'billable' | 'closed'
 export interface SessionDTO {
@@ -316,7 +264,7 @@ export interface AlertChannel {
 }
 
 export type AlertEventType =
-  | 'violation_candidate' | 'lot_almost_full' | 'camera_offline'
+  | 'lot_almost_full' | 'camera_offline'
 export interface AlertRule {
   id: number
   event_type: AlertEventType
@@ -350,7 +298,6 @@ export interface Settings {
   modules_enabled: ModuleName[]
   mrp_kzt: number
   retention_days: number
-  yl: { grace_1_4: number; limit_1_10: number; grace_1_17: number; congestion_pct: number }
   engine: { workers: number; cpu_budget_pct: number }
 }
 
@@ -381,7 +328,6 @@ export interface WsMessages {
   tracks: { camera_id: number; ts: number; tracks: TrackDTO[] }
   event: EventDTO
   camera_health: { camera_id: number; health: Health }
-  yl_timers: { camera_id: number; items: YlTimer[] }
   pk_sessions: { items: SessionDTO[] }
   test_progress: { job_id: string; progress: number; state: JobState }
 }

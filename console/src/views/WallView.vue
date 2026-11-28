@@ -6,7 +6,6 @@ import { useLive } from '../stores/live'
 import { useSession } from '../stores/session'
 import LiveFrame from '../components/LiveFrame.vue'
 import HealthStrip from '../components/HealthStrip.vue'
-import YlLedger from '../components/YlLedger.vue'
 import StateBlock from '../components/StateBlock.vue'
 import Icon from '../components/Icon.vue'
 
@@ -37,8 +36,7 @@ watch([size, group], ([a, b]) => {
 
 const visible = computed(() => {
   const g = live.groups.find((x) => x.name === group.value)
-  return live.cameras.filter((c) => (!g || g.camera_ids.includes(c.id)) && (
-    s.moduleView === 'both' || c.modules.includes(s.moduleView)))
+  return live.cameras.filter((c) => !g || g.camera_ids.includes(c.id))
 })
 const pages = computed(() => Math.max(1, Math.ceil(visible.value.length / size.value)))
 const shown = computed(() => visible.value.slice(page.value * size.value, (page.value + 1) * size.value))
@@ -50,12 +48,8 @@ watch(pages, (n) => {
 
 /** One quiet line under a tile, only when something is there: "2 машины в зоне", "5 из 8 мест занято". */
 function camSummary(id: number): string {
-  const out: string[] = []
-  const n = live.camTimers(id).length
-  if (s.showYellow && n) out.push(t('wall.in_zone', n))
   const ss = live.camSessions(id).length
-  if (s.showParking && ss) out.push(t('wall.parked', ss))
-  return out.join(' · ')
+  return ss ? t('wall.parked', ss) : ''
 }
 const problems = computed(() => visible.value.filter((c) => c.enabled && c.health.state !== 'online'))
 </script>
@@ -86,7 +80,7 @@ const problems = computed(() => visible.value.filter((c) => c.enabled && c.healt
     </div>
     <HealthStrip v-if="problems.length" :cameras="problems" class="health" />
 
-    <div class="body" :class="{ solo: !s.showYellow }">
+    <div class="body solo">
       <section class="tiles-wrap" :aria-label="t('nav.wall')">
         <StateBlock
           :loading="live.loading && !live.loaded"
@@ -117,10 +111,7 @@ const problems = computed(() => visible.value.filter((c) => c.enabled && c.healt
                 :camera="c"
                 :zones="live.camZones(c.id)"
                 :tracks="live.camTracks(c.id)"
-                :timers="live.camTimers(c.id)"
                 :sessions="live.camSessions(c.id)"
-                :show-yellow="s.showYellow"
-                :show-parking="s.showParking"
                 :compact="size > 1"
               />
               <footer class="tile-foot">
@@ -132,9 +123,6 @@ const problems = computed(() => visible.value.filter((c) => c.enabled && c.healt
         </StateBlock>
       </section>
 
-      <aside v-if="s.showYellow" class="rail" :aria-label="t('yl.queue')">
-        <YlLedger />
-      </aside>
     </div>
   </div>
 </template>

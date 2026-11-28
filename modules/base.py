@@ -1,4 +1,4 @@
-"""Module plugin interface. Yellow Line and Parking each implement Module."""
+"""Module plugin interface. Each platform module (currently Parking) implements Module."""
 from __future__ import annotations
 
 from typing import Protocol, Callable, runtime_checkable
@@ -20,7 +20,7 @@ class Services(Protocol):
 
 @runtime_checkable
 class Module(Protocol):
-    name: str                         # "yellow_line" | "parking"
+    name: str                         # "parking"
     zone_kinds: tuple[str, ...]       # zone kinds this module owns
 
     def start(self, services: Services) -> None: ...

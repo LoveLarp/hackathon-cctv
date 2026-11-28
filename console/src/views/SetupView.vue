@@ -15,7 +15,7 @@ const { t } = useI18n()
 const username = ref('admin')
 const password = ref('')
 const repeat = ref('')
-const modules = ref<ModuleName[]>(['yellow_line', 'parking'])
+const modules = ref<ModuleName[]>(['parking'])
 const busy = ref(false)
 const error = ref<string | null>(null)
 
@@ -39,7 +39,6 @@ async function submit(): Promise<void> {
     await api.setup({ username: username.value.trim(), password: password.value, language: s.lang, modules: modules.value })
     s.setupDone()
     await s.login(username.value.trim(), password.value)
-    s.moduleView = modules.value.length === 2 ? 'both' : modules.value[0]
     await router.replace('/')
   } catch (e) {
     error.value = errorText(e)

@@ -1,11 +1,6 @@
 import type { Pt, Zone, ZoneKind } from '../api/types'
 
-export const YELLOW_KINDS: ZoneKind[] = ['yellow_1_4', 'yellow_1_10', 'yellow_1_17']
-export const ALL_KINDS: ZoneKind[] = ['yellow_1_4', 'yellow_1_10', 'yellow_1_17', 'space', 'boundary', 'gate']
-
-export function isYellow(k: ZoneKind | string): boolean {
-  return k === 'yellow_1_4' || k === 'yellow_1_10' || k === 'yellow_1_17'
-}
+export const ALL_KINDS: ZoneKind[] = ['space', 'boundary', 'gate']
 
 export function pointsAttr(poly: Pt[]): string {
   return poly.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')

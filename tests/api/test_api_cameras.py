@@ -6,7 +6,7 @@ from tests.api.helpers import CAMERA, ROAD_ZONE, add_camera, wait_for
 def test_camera_crud(api):
     assert api.get("/api/cameras").json() == []
     cam = add_camera(api)
-    assert cam["id"] > 0 and cam["password"] == "***" and cam["modules"] == ["yellow_line"]
+    assert cam["id"] > 0 and cam["password"] == "***" and cam["modules"] == ["parking"]
     assert set(cam["health"]) == {"state", "fps", "latency_ms", "last_frame_ts", "error"}
     # editing with the masked password keeps the stored one
     r = api.put(f"/api/cameras/{cam['id']}", json={**CAMERA, "name": "Renamed", "password": "***"})
@@ -129,7 +129,7 @@ def test_live_shows_tracks_and_module_state(api, stub):
     assert set(t) >= {"camera_id", "track_id", "bbox", "cls", "body", "colour", "speed",
                       "stationary_s", "zone_ids"}
     assert not {"plate", "plate_conf", "global_id"} & set(t)
-    assert "yellow_line" in live["modules"]
+    assert "parking" in live["modules"]
     assert wait_for(lambda: stub.updates > 0 and stub.ticks > 0)
 
 

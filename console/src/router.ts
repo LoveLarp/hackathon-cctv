@@ -10,7 +10,6 @@ const routes: RouteRecordRaw[] = [
   { path: '/cameras/:id', name: 'camera', component: () => import('./views/CameraDetail.vue'), props: true },
   { path: '/cameras/:id/edit', name: 'camera-edit', component: () => import('./views/CameraWizard.vue'), props: true, meta: { admin: true } },
   { path: '/cameras/:id/geometry', name: 'geometry', component: () => import('./views/GeometryView.vue'), props: true },
-  { path: '/yellow-line', name: 'violations', component: () => import('./views/ViolationsView.vue') },
   { path: '/parking', name: 'parking', component: () => import('./views/ParkingView.vue') },
   { path: '/parking/sessions', name: 'sessions', component: () => import('./views/SessionsView.vue') },
   { path: '/parking/tariff', name: 'tariff', component: () => import('./views/TariffView.vue') },

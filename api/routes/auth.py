@@ -14,7 +14,7 @@ from ..models import ApiKey, User
 
 router = APIRouter(prefix="/api", tags=["auth"])
 
-MODULES = ("yellow_line", "parking")
+MODULES = ("parking",)
 
 
 class SetupIn(BaseModel):

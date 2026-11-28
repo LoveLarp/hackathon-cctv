@@ -31,27 +31,14 @@
    "unknown": "түсі белгісіз"
   },
   "zone": {
-   "yellow_1_4": "Тоқтауға тыйым (1.4)",
-   "yellow_1_10": "Тұраққа тыйым (1.10)",
-   "yellow_1_17": "Аялдама / такси (1.17)",
    "space": "Тұрақ орны",
    "gate": "Кіру сызығы",
    "boundary": "Талдау аймағы"
-  },
-  "vstatus": {
-   "pending": "Тексеруде",
-   "confirmed": "Расталды",
-   "rejected": "Қабылданбады"
   },
   "session": {
    "grace": "Тегін уақыт",
    "billable": "Ақылы",
    "closed": "Жабылды"
-  },
-  "timer": {
-   "counting": "санауда",
-   "paused": "кідірісте",
-   "violation": "бұзушылық"
   },
   "category": {
    "taxi": "Такси",
@@ -83,8 +70,6 @@
   "reason": {
    "zone_enter": "Аймаққа кірді",
    "zone_exit": "Аймақтан шықты",
-   "violation_start": "Тоқтады",
-   "violation": "Бұзушылық",
    "space_occupied": "Орынға тұрды",
    "space_freed": "Орын босады",
    "gate_in": "Кірді",
@@ -95,7 +80,6 @@
    "zone_enter": "Аймаққа кірді",
    "zone_exit": "Аймақтан шықты",
    "stationary": "Тоқтады",
-   "violation_candidate": "Бұзушылық",
    "space_occupied": "Орын толды",
    "space_freed": "Орын босады",
    "gate_cross": "Сызықты қиып өтті",
@@ -105,7 +89,6 @@
    "camera_offline": "Камера ажырады"
   },
   "alert": {
-   "violation_candidate": "Жаңа бұзушылық",
    "lot_almost_full": "Тұрақ толуға жақын",
    "camera_offline": "Камера ажырады"
   },
@@ -138,7 +121,6 @@
   "vehicle": "Көлік",
   "zone": "Аймақ",
   "duration": "Ұзақтығы",
-  "fine": "Айыппұл (анықтама)",
   "amount": "Сомасы",
   "occupancy": "Бос емес",
   "test": "Бейнебақылау жүйесінен сынақ хабарлама"
@@ -156,7 +138,6 @@
  },
  "module": {
   "core": "Негізгі",
-  "yellow_line": "Сары сызық",
   "parking": "Тұрақ"
  }
 }

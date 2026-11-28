@@ -2,9 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
-import type { Camera, SessionDTO, TrackDTO, YlTimer, Zone } from '../api/types'
+import type { Camera, SessionDTO, TrackDTO, Zone } from '../api/types'
 import { formatClock, formatKzt, formatTime } from '../lib/format'
-import { centroid, gateArrow, isYellow, labelAnchor, pointsAttr, zigzagPath } from '../lib/zones'
+import { gateArrow, labelAnchor, pointsAttr } from '../lib/zones'
 import { useWords } from '../lib/words'
 import { placeLabels, type LabelIn } from '../lib/overlayLabels'
 
@@ -12,16 +12,14 @@ const props = withDefaults(defineProps<{
   camera: Camera
   zones: Zone[]
   tracks?: TrackDTO[]
-  timers?: YlTimer[]
   sessions?: SessionDTO[]
-  showYellow?: boolean
   showParking?: boolean
   compact?: boolean
   graceMin?: number
-}>(), { tracks: () => [], timers: () => [], sessions: () => [], showYellow: true, showParking: true, compact: false, graceMin: 15 })
+}>(), { tracks: () => [], sessions: () => [], showParking: true, compact: false, graceMin: 15 })
 
 const { t } = useI18n()
-const { zoneCode, ago } = useWords()
+const { ago } = useWords()
 const host = ref<HTMLDivElement | null>(null)
 const hostW = ref(0)
 const canvas = ref<HTMLCanvasElement | null>(null)
@@ -71,7 +69,7 @@ function readNatural(): void {
 }
 
 const visibleZones = computed(() => props.zones.filter((z) =>
-  (isYellow(z.kind) && props.showYellow) || ((z.kind === 'space' || z.kind === 'gate') && props.showParking) ||
+  ((z.kind === 'space' || z.kind === 'gate') && props.showParking) ||
   (z.kind === 'boundary' && !props.compact)))
 
 const sessionBySpace = computed(() => {
@@ -79,18 +77,8 @@ const sessionBySpace = computed(() => {
   for (const s of props.sessions) if (s.space_zone_id && !s.exit_ts) m.set(s.space_zone_id, s)
   return m
 })
-const timerByTrack = computed(() => new Map(props.timers.map((x) => [x.track_id, x])))
-const violatingZones = computed(() => new Set(props.timers.filter((x) => x.state === 'violation').map((x) => x.zone_id)))
-/** A yellow zone with a car whose timer runs (not yet a violation) is drawn orange. */
-const countingZones = computed(() => new Set(props.timers.filter((x) => x.state === 'counting').map((x) => x.zone_id)))
-/** Cached zigzag paths: recomputed only when the zones change, not on every tracks message. */
-const zigzags = computed(() => new Map(props.zones.filter((z) => z.kind === 'yellow_1_17').map((z) => [z.id, zigzagPath(z.polygon)])))
-function yellowState(z: Zone): '' | 'count' | 'due' {
-  if (!live.value) return ''
-  return violatingZones.value.has(z.id) ? 'due' : countingZones.value.has(z.id) ? 'count' : ''
-}
 function zoneTitle(z: Zone): string {
-  return isYellow(z.kind) ? `${zoneCode(z.kind)} · ${t(`violations.rule_${z.kind}`)} · ${z.label}` : z.label
+  return z.label
 }
 
 function zoneClass(z: Zone): string[] {
@@ -99,21 +87,11 @@ function zoneClass(z: Zone): string[] {
     const s = sessionBySpace.value.get(z.id)
     if (s) c.push(s.state === 'billable' && s.amount_kzt > 0 ? 'is-paid' : 'is-taken')
   }
-  if (isYellow(z.kind)) {
-    c.push('yl')
-    const st = yellowState(z)
-    if (st) c.push(`is-${st}`)
-  }
   return c
 }
 
 // ----- labels: calm by design. Only a car that matters gets a chip: its
-// yellow-zone timer, or what it owes in a paid space. Spaces get a small label where there is room.
-function timerTone(x: YlTimer): string {
-  if (x.state === 'violation') return 'due'
-  if (x.state === 'paused') return 'off'
-  return x.elapsed_s / x.limit_s >= 0.75 ? 'warn' : 'ok'
-}
+// what it owes in a paid space. Spaces get a small label where there is room.
 function sessionTone(s: SessionDTO): string {
   return s.state === 'billable' && s.amount_kzt > 0 ? 'paid' : 'ok'
 }
@@ -128,29 +106,22 @@ function sessionOf(tr: TrackDTO): SessionDTO | undefined {
 }
 
 const relevant = computed(() => {
-  const m = new Map<number, { timer?: YlTimer; session?: SessionDTO }>()
+  const m = new Map<number, SessionDTO>()
   if (!live.value) return m
   for (const tr of props.tracks) {
-    const timer = props.showYellow ? timerByTrack.value.get(tr.track_id) : undefined
     const session = props.showParking ? sessionOf(tr) : undefined
-    if (timer || session) m.set(tr.track_id, { timer, session })
+    if (session) m.set(tr.track_id, session)
   }
   return m
 })
 
 function boxTone(tr: TrackDTO): string {
   const r = relevant.value.get(tr.track_id)
-  if (r?.timer) return timerTone(r.timer)
-  if (r?.session) return `pk-${sessionTone(r.session)}`
+  if (r) return `pk-${sessionTone(r)}`
   return tr.speed > 5 ? 'moving' : 'still'
 }
 
-function chipText(r: { timer?: YlTimer; session?: SessionDTO }): string {
-  if (r.timer) {
-    const el = formatClock(r.timer.elapsed_s)
-    return props.compact || r.timer.state === 'paused' ? el : `${el} / ${formatClock(r.timer.limit_s)}`
-  }
-  const s = r.session!
+function chipText(s: SessionDTO): string {
   return s.state === 'grace' ? formatClock(graceMin.value * 60 - s.duration_s) : formatKzt(s.amount_kzt)
 }
 const graceMin = computed(() => props.graceMin)
@@ -173,16 +144,16 @@ const labels = computed(() => {
     const ch = px(Math.ceil(chipPx * 1.45))
     const x = (tr.bbox[0] + tr.bbox[2]) / 2 - cw / 2
     const top = tr.bbox[1]
-    const tone = r.timer ? timerTone(r.timer) : sessionTone(r.session!)
+    const tone = sessionTone(r)
     items.push({
       key: `c${tr.track_id}`, text, cls: `chip-v tone-${tone}`, fontPx: chipPx,
       spots: [[x, top - ch - px(3)], [x, top + px(3)], [x, top - 2 * ch - px(6)]],
-      force: !!r.timer || !props.compact,
+      force: !props.compact,
     })
   }
   // 2) zone labels where there is room (not on the small wall tiles)
   if (!props.compact) {
-    const order = (z: Zone) => (isYellow(z.kind) ? 0 : z.kind === 'gate' ? 1 : 2)
+    const order = (z: Zone) => (z.kind === 'gate' ? 1 : 2)
     for (const z of [...visibleZones.value].sort((a, b) => order(a) - order(b))) {
       if (z.kind === 'boundary' || z.polygon.length < 2) continue
       if (z.kind === 'space') {
@@ -194,20 +165,11 @@ const labels = computed(() => {
         const st = zc.includes('is-paid') ? 'paid' : zc.includes('is-taken') ? 'ok' : 'free'
         items.push({ key: `z${z.id}`, text: z.label, cls: `zl zl-${st}`, fontPx: smallPx,
           spots: [[x, y], [x, bottom - px(smallPx * 1.45 + 3)]] })
-      } else {
+      } else if (z.kind === 'gate') {
         const [ax, ay] = labelAnchor(z)
-        const text = z.kind === 'gate' ? z.label : zoneCode(z.kind)
+        const text = z.label
         const lh = px(smallPx * 1.45)
-        if (z.kind === 'gate') {
-          items.push({ key: `z${z.id}`, text, cls: 'zl zl-gate', fontPx: smallPx, spots: [[ax, ay - lh - px(2)], [ax, ay + px(2)]] })
-          continue
-        }
-        // one chip per yellow zone: above its top corner, else just inside it, else at the centre
-        const [cx, cy] = centroid(z.polygon)
-        const st = yellowState(z)
-        const lw = px(text.length * smallPx * 0.6 + 10)
-        items.push({ key: `z${z.id}`, text, cls: `zl zl-yellow${st ? ` zl-${st}` : ''}`, fontPx: smallPx, force: true,
-          spots: [[ax, ay - lh - px(3)], [ax, ay + px(3)], [cx - lw / 2, cy - lh / 2], [ax - lw - px(3), ay]] })
+        items.push({ key: `z${z.id}`, text, cls: 'zl zl-gate', fontPx: smallPx, spots: [[ax, ay - lh - px(2)], [ax, ay + px(2)]] })
       }
     }
   }
@@ -298,18 +260,6 @@ watch(live, (on, was) => {
           <polyline :points="pointsAttr(z.polygon)" class="gate-line" vector-effect="non-scaling-stroke" />
           <path :d="gateArrow(z.polygon, String(z.params.in_side ?? 'left'))" class="gate-arrow" vector-effect="non-scaling-stroke" />
         </template>
-        <template v-else-if="isYellow(z.kind)">
-          <!-- dark halo under a strong yellow stroke: reads on asphalt and on light concrete alike (no filters) -->
-          <template v-if="z.kind === 'yellow_1_17'">
-            <polygon :points="pointsAttr(z.polygon)" class="fill no-stroke" />
-            <path :d="zigzags.get(z.id)" class="zig-halo" vector-effect="non-scaling-stroke" />
-            <path :d="zigzags.get(z.id)" class="zig" vector-effect="non-scaling-stroke" />
-          </template>
-          <template v-else>
-            <polygon :points="pointsAttr(z.polygon)" class="halo" vector-effect="non-scaling-stroke" />
-            <polygon :points="pointsAttr(z.polygon)" class="fill" vector-effect="non-scaling-stroke" />
-          </template>
-        </template>
         <template v-else>
           <polygon :points="pointsAttr(z.polygon)" class="fill" vector-effect="non-scaling-stroke" />
         </template>
@@ -378,71 +328,7 @@ img.layer {
 .fill {
   stroke-width: 1.5;
 }
-/* Yellow markings: the one thing that must read on busy video. Strong yellow on a dark halo; the stroke
-   pattern tells the kind (1.4 solid, 1.10 long dashes, 1.17 zigzag across the band); the fill is light.
-   Colour tells the state: orange while a car is counting, red while a violation is active. */
-.yl {
-  --yl: var(--zone-yellow);
-  --yl-rgb: var(--zone-yellow-rgb);
-}
-.yl.is-count {
-  --yl: var(--zone-count);
-  --yl-rgb: var(--zone-count-rgb);
-}
-.yl.is-due {
-  --yl: var(--zone-due);
-  --yl-rgb: var(--zone-due-rgb);
-}
-.yl .halo,
-.yl .zig-halo {
-  fill: none;
-  stroke: rgb(var(--zone-halo-rgb) / 0.7);
-  stroke-width: 5;
-  stroke-linejoin: round;
-}
-.yl .fill {
-  fill: rgb(var(--yl-rgb) / 0.12);
-  stroke: var(--yl);
-  stroke-width: 2.5;
-  stroke-linejoin: round;
-}
-.yl.is-count .fill {
-  fill: rgb(var(--yl-rgb) / 0.16);
-}
-.yl.is-due .fill {
-  fill: rgb(var(--yl-rgb) / 0.22);
-  stroke-width: 3;
-}
-.z-yellow_1_10 .halo,
-.z-yellow_1_10 .fill {
-  stroke-dasharray: 14 9;
-}
-.z-yellow_1_10 .halo {
-  stroke-dasharray: 16 7;
-  stroke-dashoffset: 1;
-}
-.yl .fill.no-stroke {
-  stroke: none;
-}
-.yl .zig {
-  fill: none;
-  stroke: var(--yl);
-  stroke-width: 2.5;
-  stroke-linejoin: miter;
-}
-.zig-halo {
-  stroke-linejoin: miter;
-}
-.compact .yl .fill {
-  stroke-width: 2;
-}
-.compact .yl .halo,
-.compact .yl .zig-halo {
-  stroke-width: 4;
-}
-.compact .yl .zig {
-  stroke-width: 1.5;
-}
+
 .z-space .fill {
   fill: none;
   stroke: rgb(var(--on-frame-rgb) / 0.32);
@@ -544,19 +430,6 @@ img.layer {
 .zl-paid,
 .tone-paid {
   color: var(--frame-paid);
-}
-.zl-yellow {
-  background: var(--zone-yellow);
-  color: rgb(var(--zone-halo-rgb));
-  font-weight: 750;
-  box-shadow: 0 0 0 1px rgb(var(--zone-halo-rgb) / 0.75);
-}
-.zl-yellow.zl-count {
-  background: var(--zone-count);
-}
-.zl-yellow.zl-due {
-  background: var(--zone-due);
-  color: #fff;
 }
 .tone-ok {
   color: var(--frame-ok-ink);

@@ -91,7 +91,7 @@ Env: `MODELS_DIR`, `DATA_DIR`, `SNAPSHOT_DIR`, `DETECTOR_BACKEND=openvino|onnxru
 - **geometry.py**: point-in-polygon, box/polygon overlap (and polygon coverage), side of line, segment
   crossing with direction (`gate_crossing(prev, cur, gate, in_side) -> "in"|"out"|None`), bbox union,
   homography from 4 points, `realign_polygons`.
-- **draw.py**: renderer: 1.4 solid yellow, 1.10 dashed, 1.17 zigzag, spaces by state, gates with an arrow
+- **draw.py**: renderer: spaces by state, gates with an arrow
   to the "in" side, boxes with a short description. `drawing.py` is the platform-shaped wrapper.
 - **snapshots.py**: `save_snapshot(...)` into `data/snapshots/YYYY/MM/DD/` (Asia/Almaty date) and `save(...)`.
 - **testing/runner.py**: `TestRunner` / `run(...)`: the same pipeline on a video, `ts = t0 + video_t * speedup`,

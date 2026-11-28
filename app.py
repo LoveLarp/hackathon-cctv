@@ -32,7 +32,7 @@ def _wait_port(host: str, port: int, timeout: float = 30.0) -> bool:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="CCTV platform: Yellow Line + Parking")
+    ap = argparse.ArgumentParser(description="CCTV platform: Parking")
     ap.add_argument("--headless", action="store_true", help="serve only, open no window")
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--host", default="127.0.0.1", help="use 0.0.0.0 to serve the LAN")
@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError:
         webview = None
     if webview is not None:
-        webview.create_window("CCTV · Yellow Line / Parking", url, width=1440, height=900, min_size=(390, 600))
+        webview.create_window("CCTV · Parking", url, width=1440, height=900, min_size=(390, 600))
         webview.start()
     else:
         logging.info("pywebview not installed; opening %s in the browser (Ctrl+C to stop)", url)

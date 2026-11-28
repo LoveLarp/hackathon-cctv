@@ -28,12 +28,12 @@ def put_settings(body: dict, ctx: AppContext = Depends(get_ctx)):
         raise HTTPException(422, "language_default must be kk, ru or en")
     if "modules_enabled" in patch:
         mods = patch["modules_enabled"]
-        if not isinstance(mods, list) or any(m not in ("yellow_line", "parking") for m in mods):
-            raise HTTPException(422, "modules_enabled must list yellow_line and/or parking")
+        if not isinstance(mods, list) or any(m not in ("parking",) for m in mods):
+            raise HTTPException(422, "modules_enabled must list parking")
     for k in ("mrp_kzt", "retention_days"):
         if k in patch and (not isinstance(patch[k], (int, float)) or patch[k] < 0):
             raise HTTPException(422, f"{k} must be a non-negative number")
-    for k in ("yl", "engine"):
+    for k in ("engine",):
         if k in patch and not isinstance(patch[k], dict):
             raise HTTPException(422, f"{k} must be an object")
     return ctx.settings.update(patch)

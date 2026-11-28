@@ -12,12 +12,12 @@ import {
   type SceneCar, type SceneKind,
 } from './frames'
 import {
-  bus, carPool, presets, seedCameras, seedCategories, seedChannels, seedRules, seedSettings, seedTariff, seedUsers, seedZones,
+  carPool, presets, seedCameras, seedCategories, seedChannels, seedRules, seedSettings, seedTariff, seedUsers, seedZones,
   type SeedCar,
 } from './mockData'
 import type {
   AlertRecord, ApiKey, Camera, CameraInput, EventDTO, Category, Lang, ModuleName, SessionDTO, Snapshot,
-  SnapshotReason, TestEvent, TestJob, TimerState, TrackDTO, User, Violation, WsMessages, WsType, YellowKind, YlTimer, Zone,
+  SnapshotReason, TestEvent, TestJob, TrackDTO, User, WsMessages, WsType, Zone,
 } from './types'
 import { estimateAmount } from '../lib/tariff'
 import { formatClock, formatDateTime, formatKzt } from '../lib/format'
@@ -89,7 +89,6 @@ const cameras: Camera[] = seeds.map((s) => s.camera)
 const scenes = new Map<number, SceneKind>(seeds.map((s) => [s.camera.id, s.scene]))
 let zones: Zone[] = empty ? [] : seedZones()
 const cars = new Map<number, SimCar[]>()
-const violations: Violation[] = []
 const sessions: SessionDTO[] = []
 const snaps: SnapMeta[] = []
 const categories: Map<string, Category> = empty ? new Map() : seedCategories()
@@ -102,7 +101,6 @@ let rules = empty ? [] : seedRules()
 const alerts: AlertRecord[] = []
 let needsSetup = MODE === 'setup'
 const trackSeq = new Map<number, number>()
-let violationSeq = 0
 let sessionSeq = 0
 let snapSeq = 0
 let zoneSeq = 1000
@@ -110,19 +108,11 @@ const bootTs = now() - 3 * 3600 - 1280
 
 const zoneById = (id: number | null) => zones.find((z) => z.id === id)
 const camZones = (cid: number) => zones.filter((z) => z.camera_id === cid)
-const isYellow = (z: Zone) => z.kind.startsWith('yellow')
 
 function nextTrack(cid: number): number {
   const n = (trackSeq.get(cid) ?? 40 + cid * 7) + 1
   trackSeq.set(cid, n)
   return n
-}
-
-function limitFor(z: Zone): number {
-  if (typeof z.params.grace_s === 'number') return z.params.grace_s
-  if (z.kind === 'yellow_1_4') return settings.yl.grace_1_4
-  if (z.kind === 'yellow_1_10') return settings.yl.limit_1_10
-  return settings.yl.grace_1_17
 }
 
 function category(key: string): Category | null {
@@ -192,21 +182,6 @@ function addSnap(camera_id: number, ts: number, reason: SnapshotReason, c: { tra
   return id
 }
 
-function makeViolation(cid: number, z: Zone, c: Pick<SimCar, 'track_id' | 'car' | 'bbox'>, started: number, flagged: number, status: Violation['status'] = 'pending', ended: number | null = null, reason: string | null = null): Violation {
-  const s1 = addSnap(cid, started, 'violation_start', c, z.id, 'yellow_line')
-  const s2 = addSnap(cid, flagged, 'violation', c, z.id, 'yellow_line')
-  const mrp = 5
-  const v: Violation = {
-    id: ++violationSeq, camera_id: cid, zone_id: z.id, zone_kind: z.kind as YellowKind, zone_label: z.label,
-    track_id: c.track_id,
-    cls: c.car.cls, body: c.car.body, colour: c.car.colour, started_ts: started, flagged_ts: flagged, ended_ts: ended,
-    duration_s: (ended ?? flagged) - started, status, reject_reason: reason, category: category(c.car.key), fine_mrp: mrp,
-    fine_kzt: mrp * settings.mrp_kzt, snapshot_ids: [s1, s2],
-  }
-  violations.push(v)
-  return v
-}
-
 function openSession(cid: number, z: Zone, c: SimCar, entry: number): SessionDTO {
   const snap = addSnap(cid, entry, 'space_occupied', c, z.id, 'parking')
   const s: SessionDTO = {
@@ -244,39 +219,7 @@ function seedWorld(): void {
   const t = now()
   const zs = (cid: number, kind?: Zone['kind']) => camZones(cid).filter((z) => !kind || z.kind === kind)
   const pool = (p: string) => carPool.find((c) => c.key === p)!
-
-  const z110 = zs(1, 'yellow_1_10')[0]
-  const z14 = zs(1, 'yellow_1_4')[0]
-  const z117 = zs(2, 'yellow_1_17')[0]
-  const z2_14 = zs(2, 'yellow_1_4')[0]
-  const z3_110 = zs(3, 'yellow_1_10')[0]
-  const z6 = zs(6, 'yellow_1_4')[0]
-  const yz = [z14, z110, z117, z2_14, z3_110, z6]
   const fake = (z: Zone, car: SeedCar) => ({ track_id: 1000 + Math.floor(rnd() * 8000), car, bbox: bboxIn(z, scenes.get(z.camera_id)!, car.cls, 0.3 + rnd() * 0.4) })
-  makeViolation(1, z110, fake(z110, pool('777KZA01')), t - 120 * 86400, t - 120 * 86400 + 312, 'confirmed', t - 120 * 86400 + 700)
-
-  // Three days of decided violations, then today's queue.
-  const reasons = ['passengers', 'loading', 'forced_stop', 'false_detection']
-  const queueCars = new Set(['630BEX20', '114MMX20', '777KZA01', '045HMA20'])
-  for (let i = 0; i < 16; i++) {
-    const z = pick(yz)
-    const car = pick(carPool.filter((c) => c.cls === 'car' && !queueCars.has(c.key)))
-    const flagged = t - 3 * 86400 + i * (3 * 86400 / 18) + rnd() * 1800
-    const started = flagged - limitFor(z) - rnd() * 20
-    const rejected = rnd() < 0.25
-    makeViolation(z.camera_id, z, fake(z, car), started, flagged, rejected ? 'rejected' : 'confirmed', flagged + 60 + rnd() * 900, rejected ? pick(reasons) : null)
-  }
-  const queue: [Zone, SeedCar, number][] = [
-    [z3_110, pool('630BEX20'), 3400],
-    [z6, pool('114MMX20'), 2700],
-    [z117, { key: 'anon', cls: 'car', body: 'hatchback', colour: 'grey' }, 1500],
-    [z110, pool('777KZA01'), 900],
-    [z14, pool('045HMA20'), 480],
-  ]
-  for (const [z, car, ago] of queue) {
-    const flagged = t - ago
-    makeViolation(z.camera_id, z, fake(z, car), flagged - limitFor(z) - 7, flagged, 'pending', flagged + 140 + rnd() * 200)
-  }
 
   // Closed parking sessions over today and yesterday.
   const spaces = zones.filter((z) => z.kind === 'space')
@@ -293,19 +236,10 @@ function seedWorld(): void {
 
   // Live scene: who is standing where right now.
   const put = (cid: number, list: SimCar[]) => cars.set(cid, list)
-  put(1, [
-    parked(1, z14, pool('123ABC02'), 47),
-    parked(1, z110, pool('777KZA01'), 284, { leaveAfter: 0 }),
-    laneCar(1, 1, 300), laneCar(1, -1, 900),
-  ])
-  const busCar = parked(2, z117, bus, 38, { exempt: true })
-  busCar.bbox = bboxIn(z117, 'busstop', 'bus', 0.32)
-  const naCar = parked(2, z117, { key: 'anon', cls: 'car', body: 'sedan', colour: 'silver' }, 21)
-  naCar.bbox = bboxIn(z117, 'busstop', 'car', 0.78)
-  const paused = parked(2, z2_14, pool('387CXP20'), 41, { frozen: true })
-  put(2, [busCar, naCar, paused, laneCar(2, -1, 600)])
 
-  const c3 = [parked(3, z3_110, pool('512HKM20'), 133), laneCar(3, 1, 120)]
+  put(1, [laneCar(1, 1, 300), laneCar(1, -1, 900)])
+  put(2, [laneCar(2, -1, 600)])
+  const c3 = [laneCar(3, 1, 120)]
   const sp3 = zs(3, 'space')
   const occ3: [number, string, number][] = [[0, '419ATK20', 46 * 60], [2, '909XZA20', 6 * 60 + 12], [3, 'anon', 22 * 60]]
   for (const [i, key, ago] of occ3) {
@@ -347,8 +281,8 @@ function seedWorld(): void {
     const z = pick(zones.filter((zz) => zz.kind !== 'boundary' && zz.kind !== 'gate'))
     const car = pick(carPool)
     const ts = t - rnd() * 2 * 86400
-    const reason: SnapshotReason = z.kind === 'space' ? pick(['space_occupied', 'space_freed'] as const) : pick(['zone_enter', 'zone_exit'] as const)
-    addSnap(z.camera_id, ts, reason, fake(z, car), z.id, z.kind === 'space' ? 'parking' : 'yellow_line')
+    const reason: SnapshotReason = pick(['space_occupied', 'space_freed'] as const)
+    addSnap(z.camera_id, ts, reason, fake(z, car), z.id, 'parking')
   }
   const gate = zs(4, 'gate')[0]
   for (let i = 0; i < 12; i++) {
@@ -358,7 +292,7 @@ function seedWorld(): void {
   snaps.sort((a, b) => a.ts - b.ts)
 
   // Alert history
-  const types: AlertRecord['event_type'][] = ['violation_candidate', 'violation_candidate', 'camera_offline', 'lot_almost_full']
+  const types: AlertRecord['event_type'][] = ['camera_offline', 'lot_almost_full', 'lot_almost_full']
   for (let i = 0; i < 18; i++) {
     const et = pick(types)
     const failed = i === 3 || i === 11
@@ -371,7 +305,6 @@ function seedWorld(): void {
 
 function alertText(et: AlertRecord['event_type']): string {
   switch (et) {
-    case 'violation_candidate': return `1.10 · ${Math.round((300 + rnd() * 90) / 60)} min`
     case 'camera_offline': return 'Желтоқсан көш. / Сейфуллин: No route to host'
     case 'lot_almost_full': return 'Әкімдік алдындағы тұрақ: 15/16'
   }
@@ -411,18 +344,6 @@ function trackDTO(cid: number, c: SimCar): TrackDTO {
   }
 }
 
-function timers(cid: number): YlTimer[] {
-  const out: YlTimer[] = []
-  for (const c of cars.get(cid) ?? []) {
-    const z = zoneById(c.zoneId)
-    if (!z || !isYellow(z) || c.exempt || c.mode !== 'parked') continue
-    const limit = limitFor(z)
-    const state: TimerState = c.violationId ? 'violation' : c.frozen ? 'paused' : 'counting'
-    out.push({ zone_id: z.id, track_id: c.track_id, elapsed_s: c.stationary_s, limit_s: limit, state })
-  }
-  return out
-}
-
 function tick(): void {
   const t = now()
   const dt = Math.min(1, t - last)
@@ -447,27 +368,6 @@ function tick(): void {
       if (!c.frozen) c.stationary_s += dt
       const z = zoneById(c.zoneId)
       if (!z) continue
-      if (isYellow(z) && !c.exempt) {
-        const limit = limitFor(z)
-        if (!c.violationId && c.stationary_s >= limit) {
-          const v = makeViolation(cid, z, c, t - c.stationary_s, t)
-          c.violationId = v.id
-          c.leaveAfter = limit + 70 + rnd() * 80
-          emitEvent('violation_candidate', cid, 'yellow_line', c, z, { violation_id: v.id, zone_kind: z.kind }, v.snapshot_ids)
-          alerts.unshift({ id: alerts.length + 1, ts: t, event_type: 'violation_candidate', channel_id: 1, status: 'sent', message: `${z.label} · ${c.car.key}`, error: null })
-        }
-        if (c.violationId && c.stationary_s >= c.leaveAfter) {
-          const v = violations.find((x) => x.id === c.violationId)
-          if (v) {
-            v.ended_ts = t
-            v.duration_s = t - v.started_ts
-          }
-          addSnap(cid, t, 'zone_exit', c, z.id, 'yellow_line')
-          emitEvent('zone_exit', cid, 'yellow_line', c, z)
-          depart(c, scene)
-          pendingArrivals.push({ cid, zoneId: z.id, at: t + 6 + rnd() * 14 })
-        }
-      }
       if (c.frozen && rnd() < dt / 25) c.frozen = false
     }
 
@@ -504,7 +404,6 @@ function tick(): void {
     if (!live(cam.id)) continue
     const list = cars.get(cam.id) ?? []
     broadcast('tracks', { camera_id: cam.id, ts: t, tracks: list.map((c) => trackDTO(cam.id, c)) })
-    if (cam.modules.includes('yellow_line')) broadcast('yl_timers', { camera_id: cam.id, items: timers(cam.id) })
   }
   if (tickNo % 4 === 0) {
     const open = sessions.filter((s) => !s.exit_ts || t - s.exit_ts < 900)
@@ -533,7 +432,6 @@ function tick(): void {
 function depart(c: SimCar, scene: SceneKind): void {
   c.mode = 'driving'
   c.zoneId = null
-  c.violationId = null
   c.sessionId = null
   c.stationary_s = 0
   c.frozen = false
@@ -546,12 +444,10 @@ function arrive(cid: number, z: Zone): void {
   const car = freeCar(cid)
   const c = parked(cid, z, car, 0)
   list.push(c)
-  addSnap(cid, now(), z.kind === 'space' ? 'space_occupied' : 'zone_enter', c, z.id, z.kind === 'space' ? 'parking' : 'yellow_line')
+  addSnap(cid, now(), z.kind === 'space' ? 'space_occupied' : 'zone_enter', c, z.id, 'parking')
   if (z.kind === 'space') {
     const s = openSession(cid, z, c, now())
     emitEvent('session_open', cid, 'parking', c, z, { session_id: s.id }, [s.entry_snapshot_id!])
-  } else {
-    emitEvent('zone_enter', cid, 'yellow_line', c, z)
   }
 }
 
@@ -681,7 +577,6 @@ function probeVideo(url: string): Promise<{ frame: string; duration: number }> {
 
 function jobEventsFor(j: MockJob): TestEvent[] {
   const out: TestEvent[] = []
-  const yz = j.zones.filter(isYellow)
   const sp = j.zones.filter((z) => z.kind === 'space')
   const D = j.duration
   let track = 1
@@ -690,18 +585,6 @@ function jobEventsFor(j: MockJob): TestEvent[] {
     out.push({
       type, video_t, ts: video_t * j.speedup, camera_id: 0, module, zone_id: z?.id ?? null, track_id: track,
       cls: car.cls, body: car.body, colour: car.colour, data,
-    })
-  }
-  if (j.modules.includes('yellow_line')) {
-    yz.forEach((z, i) => {
-      const car = carPool[(i * 3) % carPool.length]
-      const enter = 3 + i * 5
-      const limit = limitFor(z)
-      ev(enter, 'zone_enter', 'yellow_line', z, car)
-      ev(enter + 2, 'stationary', 'yellow_line', z, car)
-      ev(enter + 2 + limit / j.speedup, 'violation_candidate', 'yellow_line', z, car, { limit_s: limit, elapsed_s: limit })
-      ev(enter + 2 + limit / j.speedup + 8, 'zone_exit', 'yellow_line', z, car)
-      track++
     })
   }
   if (j.modules.includes('parking')) {
@@ -764,7 +647,7 @@ export const mockApi: Api = {
   createCamera: (b) => delay(() => {
     const cam: Camera = { ...b, id: Math.max(0, ...cameras.map((c) => c.id)) + 1, health: { state: 'online', fps: b.fps_cap, latency_ms: 140, last_frame_ts: now(), error: null } }
     cameras.push(cam)
-    scenes.set(cam.id, cam.modules.includes('parking') && !cam.modules.includes('yellow_line') ? 'lot' : 'street')
+    scenes.set(cam.id, 'lot')
     cars.set(cam.id, scenes.get(cam.id) === 'lot' ? [] : [laneCar(cam.id, 1, 200)])
     return cam
   }),
@@ -831,7 +714,6 @@ export const mockApi: Api = {
   live: () => delay(() => ({
     cameras: cameras.map((c) => ({ id: c.id, health: c.health, tracks: live(c.id) ? (cars.get(c.id) ?? []).map((x) => trackDTO(c.id, x)) : [] })),
     modules: {
-      yellow_line: { timers: cameras.flatMap((c) => timers(c.id).map((t) => ({ ...t, camera_id: c.id }))) },
       parking: { sessions: sessions.filter((s) => !s.exit_ts) },
     },
   })),
@@ -862,59 +744,6 @@ export const mockApi: Api = {
     return { deleted: before - snaps.length }
   }),
 
-  violations: (q) => delay(() => {
-    const items = violations.filter((v) =>
-      (!q.status || v.status === q.status) && (!q.camera_id || v.camera_id === q.camera_id) &&
-      (!q.from || v.flagged_ts >= q.from) && (!q.to || v.flagged_ts <= q.to))
-      .sort((a, b) => b.flagged_ts - a.flagged_ts)
-    return { items: items.slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 200)), total: items.length }
-  }),
-  confirmViolation: (id) => delay(() => {
-    const v = violations.find((x) => x.id === id)!
-    v.status = 'confirmed'
-    return v
-  }),
-  rejectViolation: (id, reason) => delay(() => {
-    const v = violations.find((x) => x.id === id)!
-    v.status = 'rejected'
-    v.reject_reason = reason
-    return v
-  }),
-  setViolationCategory: (id, cat) => delay(() => {
-    const v = violations.find((x) => x.id === id)
-    if (!v) throw new ApiError(404, 'violation not found')
-    v.category = cat || null
-    return v
-  }),
-  evidenceUrl: (id, lang) => {
-    const v = violations.find((x) => x.id === id)
-    if (!v) return documentUrl('—', [], [])
-    const cam = cameras.find((c) => c.id === v.camera_id)
-    return documentUrl(`${tr(lang, 'yl.evidence')} #${v.id}`, [
-      [tr(lang, 'common.vehicle'), describe(lang, v)],
-      [tr(lang, 'common.camera'), `${cam?.name ?? v.camera_id} · ${cam?.location ?? ''}`],
-      [tr(lang, 'yl.zone'), `${tr(lang, `enum.zone.${v.zone_kind}`)} · ${v.zone_label}`],
-      [tr(lang, 'yl.started'), formatDateTime(v.started_ts, true)],
-      [tr(lang, 'yl.flagged'), formatDateTime(v.flagged_ts, true)],
-      [tr(lang, 'yl.duration'), formatClock(v.duration_s)],
-      [tr(lang, 'yl.fine_ref'), `${v.fine_mrp} ${tr(lang, 'yl.mrp')} = ${formatKzt(v.fine_kzt)}`],
-      [tr(lang, 'common.status'), tr(lang, `enum.vstatus.${v.status}`)],
-    ], v.snapshot_ids.flatMap((s) => [photo(s, 'frame')]).concat([photo(v.snapshot_ids[1], 'car')]))
-  },
-  violationsExportUrl: (q, lang) => csvUrl(
-    ['id', tr(lang, 'common.vehicle'), tr(lang, 'yl.zone'), tr(lang, 'yl.started'), tr(lang, 'yl.duration'), tr(lang, 'yl.fine_ref'), tr(lang, 'common.status')],
-    violations.filter((v) => !q.status || v.status === q.status).map((v) => [v.id, describe(lang, v), `${v.zone_kind.replace('yellow_', '').replace('_', '.')} ${v.zone_label}`, formatDateTime(v.started_ts, true), formatClock(v.duration_s), v.fine_kzt, v.status]),
-  ),
-  ylStats: (q) => delay(() => {
-    const vs = violations.filter((v) => v.flagged_ts >= q.from && v.flagged_ts <= q.to)
-    const by_zone_kind: Record<string, number> = {}
-    const by_hour = new Array(24).fill(0)
-    for (const v of vs) {
-      by_zone_kind[v.zone_kind] = (by_zone_kind[v.zone_kind] ?? 0) + 1
-      by_hour[Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Almaty' }).format(v.flagged_ts * 1000))]++
-    }
-    return { by_zone_kind, by_hour, confirmed: vs.filter((v) => v.status === 'confirmed').length, rejected: vs.filter((v) => v.status === 'rejected').length, pending: vs.filter((v) => v.status === 'pending').length }
-  }),
 
   sessions: (q) => delay(() => {
     const t = now()

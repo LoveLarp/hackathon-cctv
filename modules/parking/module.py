@@ -34,8 +34,7 @@ from fastapi import APIRouter
 from sqlmodel import Session, select
 
 from engine.types import Event, Track, TrackUpdate, Zone
-from modules.common.geometry import bottom_half_overlap, segments_intersect, side_of_line
-from modules.yellow_line.rules import same_spot
+from modules.common.geometry import bottom_half_overlap, same_spot, segments_intersect, side_of_line
 from modules.common import appearance as ap
 from modules.common.runtime import Settings, clock_scale, get_engine
 

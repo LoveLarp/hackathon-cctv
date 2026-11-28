@@ -3,7 +3,7 @@
     draw_overlay(image, zones, tracks, now, extra=None, zone_states=None) -> new image
 
 `extra` is the platform's per-track label map (api/overlay_labels.py):
-{(camera_id, track_id): {"text": "1:05/5:00", "state": "counting"}} (plain track_id keys are accepted too),
+{(camera_id, track_id): {"text": "1200 KZT", "state": "due"}} (plain track_id keys are accepted too),
 plus an optional "__zones__": {zone_id: state} entry with the paid-space states.
 Only tracks that have a label get a chip; every other car is just a thin box (no plate, no "still" timer).
 """

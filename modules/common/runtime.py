@@ -58,7 +58,7 @@ def _add_missing_columns(engine, tables: list) -> None:
 
 class Settings:
     """Reads settings with a short cache. Dotted keys fall back to the nested object, so both
-    `setting("yl.grace_1_4")` and `setting("yl")["grace_1_4"]` styles work."""
+    `setting("pk.tariff")` and `setting("pk")["tariff"]` styles work."""
 
     def __init__(self, services, ttl: float = 5.0):
         self._s = services

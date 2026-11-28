@@ -100,7 +100,7 @@ class CameraSim:
 
     def _spawn(self, now: float) -> None:
         rng = self.rng
-        targets = [z for z in self.zones if z.kind not in ("gate", "boundary") and len(z.polygon) >= 3]
+        targets = [z for z in self.zones if z.kind == "space" and len(z.polygon) >= 3]
         busy = {c.zone_id for c in self.cars}
         free = [z for z in targets if z.id not in busy]
         cls = VehicleClass.bus if rng.random() < 0.08 else VehicleClass.car
@@ -335,7 +335,7 @@ class FakeEngine(BaseAdapter):
         last_tracks: list = []
         last_extra = None
         rng = random.Random(42)
-        targets = [z for z in job.zones if z.kind not in ("gate", "boundary") and len(z.polygon) >= 3]
+        targets = [z for z in job.zones if z.kind == "space" and len(z.polygon) >= 3]
         plan = []
         for i, z in enumerate(targets):
             a = 0.08 + 0.04 * i

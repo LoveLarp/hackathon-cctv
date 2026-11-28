@@ -77,7 +77,7 @@ def _parse_modules(raw: str) -> list[str]:
             raise HTTPException(422, "modules must be a list") from None
     else:
         items = [m.strip() for m in raw.split(",") if m.strip()]
-    mods = [m for m in items if m in ("yellow_line", "parking")]
+    mods = [m for m in items if m in ("parking",)]
     if not mods:
         raise HTTPException(422, "choose at least one module")
     return mods
@@ -90,7 +90,7 @@ def list_jobs(ctx: AppContext = Depends(get_ctx)):
 
 
 @router.post("/jobs", dependencies=[Depends(operator)], status_code=201)
-async def create_job(video: UploadFile = File(...), modules: str = Form("yellow_line,parking"),
+async def create_job(video: UploadFile = File(...), modules: str = Form("parking"),
                      speedup: float = Form(1.0), zones: str | None = Form(None), ctx: AppContext = Depends(get_ctx)):
     mods = _parse_modules(modules)
     if not 1 <= speedup <= 60:

@@ -3,13 +3,11 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import type { Settings } from '../api/types'
-import { useSession, type ModuleView } from '../stores/session'
+import { useSession } from '../stores/session'
 import { useToast } from '../stores/toast'
 import { errorText, useAsync } from '../lib/useAsync'
-import { formatKzt } from '../lib/format'
 import { LANGS } from '../i18n'
 import StateBlock from '../components/StateBlock.vue'
-import ZoneSwatch from '../components/ZoneSwatch.vue'
 
 const s = useSession()
 const toast = useToast()
@@ -22,7 +20,6 @@ const saving = ref(false)
 const pruneDays = ref(14)
 const pruning = ref(false)
 const pw = ref({ next: '', repeat: '' })
-const views: ModuleView[] = ['yellow_line', 'parking', 'both']
 
 async function save(): Promise<void> {
   if (!form.value) return
@@ -83,21 +80,6 @@ async function changePassword(): Promise<void> {
         </fieldset>
 
         <fieldset>
-          <legend>{{ t('module.yellow_line') }}</legend>
-          <div class="grid-form">
-            <label class="field"><span><ZoneSwatch kind="yellow_1_4" :width="26" /> {{ t('settings.grace_1_4') }}</span><input v-model.number="form.yl.grace_1_4" class="input num" type="number" min="10" max="600" /></label>
-            <label class="field"><span><ZoneSwatch kind="yellow_1_10" :width="26" /> {{ t('settings.limit_1_10') }}</span><input v-model.number="form.yl.limit_1_10" class="input num" type="number" min="60" max="3600" /></label>
-            <label class="field"><span><ZoneSwatch kind="yellow_1_17" :width="26" /> {{ t('settings.grace_1_17') }}</span><input v-model.number="form.yl.grace_1_17" class="input num" type="number" min="5" max="600" /></label>
-            <label class="field"><span>{{ t('settings.congestion') }}</span><input v-model.number="form.yl.congestion_pct" class="input num" type="number" min="30" max="100" /></label>
-          </div>
-          <p class="hint">{{ t('settings.yl_hint') }}</p>
-          <div class="grid-form">
-            <label class="field"><span>{{ t('settings.mrp') }}</span><input v-model.number="form.mrp_kzt" class="input num" type="number" min="1000" step="1" /></label>
-          </div>
-          <p class="hint num">{{ t('settings.mrp_hint', { five: formatKzt(form.mrp_kzt * 5), one: formatKzt(form.mrp_kzt) }) }}</p>
-        </fieldset>
-
-        <fieldset>
           <legend>{{ t('settings.storage') }}</legend>
           <div class="grid-form">
             <label class="field"><span>{{ t('settings.retention') }}</span><input v-model.number="form.retention_days" class="input num" type="number" min="1" max="365" /></label>
@@ -119,13 +101,6 @@ async function changePassword(): Promise<void> {
 
         <fieldset>
           <legend>{{ t('settings.account') }}</legend>
-          <div class="field">
-            <span>{{ t('settings.view') }}</span>
-            <div class="seg" role="group" :aria-label="t('settings.view')">
-              <button v-for="m in views" :key="m" type="button" :aria-pressed="s.moduleView === m" @click="s.moduleView = m">{{ t(`module.${m}`) }}</button>
-            </div>
-            <p class="hint">{{ t('settings.view_hint') }}</p>
-          </div>
           <form class="grid-form" @submit.prevent="changePassword">
             <label class="field"><span>{{ t('settings.new_password') }}</span><input v-model="pw.next" class="input" type="password" autocomplete="new-password" /></label>
             <label class="field"><span>{{ t('setup.repeat') }}</span><input v-model="pw.repeat" class="input" type="password" autocomplete="new-password" :aria-invalid="!!pw.repeat && pw.repeat !== pw.next" /></label>

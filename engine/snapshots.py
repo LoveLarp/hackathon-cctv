@@ -145,8 +145,7 @@ def save(update, track: Track | None, zone: Zone | None, zones: list[Zone], out_
     zs = list(zones or [])
     if zone is not None and all(z.id != zone.id for z in zs):
         zs.append(zone)
-    states = {zone.id: "violation"} if zone is not None and zone.kind != "space" else None
-    full = _platform_draw(img, zs, [track] if track else [], update.frame.ts, zone_states=states)
+    full = _platform_draw(img, zs, [track] if track else [], update.frame.ts)
     if full.shape[1] > 1920:
         s = 1920 / full.shape[1]
         full = cv2.resize(full, None, fx=s, fy=s, interpolation=cv2.INTER_AREA)

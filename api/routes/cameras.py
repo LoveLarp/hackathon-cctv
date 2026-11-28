@@ -27,8 +27,8 @@ from ..models import Camera, ZoneRow
 router = APIRouter(prefix="/api", tags=["cameras"])
 
 SOURCE_TYPES = ("rtsp", "mjpeg", "snapshot", "usb", "file")
-MODULES = ("yellow_line", "parking")
-ZONE_KINDS = ("yellow_1_4", "yellow_1_10", "yellow_1_17", "space", "gate", "boundary")
+MODULES = ("parking",)
+ZONE_KINDS = dto.ZONE_KINDS
 
 
 class CameraIn(BaseModel):
@@ -347,7 +347,8 @@ async def stream(cid: int, request: Request, overlay: int = 1, fps: float = 8.0,
 # ------------------------------------------------------------------ zones
 
 def _zones(s: Session, cid: int) -> list[ZoneRow]:
-    return s.exec(select(ZoneRow).where(ZoneRow.camera_id == cid).order_by(ZoneRow.position, ZoneRow.id)).all()
+    rows = s.exec(select(ZoneRow).where(ZoneRow.camera_id == cid).order_by(ZoneRow.position, ZoneRow.id)).all()
+    return [r for r in rows if r.kind in ZONE_KINDS]    # rows of removed kinds (old DBs) are ignored
 
 
 def _check_zone(z: ZoneIn) -> None:

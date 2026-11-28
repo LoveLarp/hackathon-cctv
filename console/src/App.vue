@@ -32,10 +32,7 @@ const nav = computed<{ title: string; items: NavItem[] }[]>(() => {
       { to: '/cameras', label: 'nav.cameras', icon: 'cameras' },
     ] },
   ]
-  if (s.showYellow) groups.push({ title: 'module.yellow_line', items: [
-    { to: '/yellow-line', label: 'nav.violations', icon: 'yellow', count: live.pending.length },
-  ] })
-  if (s.showParking) groups.push({ title: 'module.parking', items: [
+  groups.push({ title: 'module.parking', items: [
     { to: '/parking', label: 'nav.lot', icon: 'parking', exact: true },
     { to: '/parking/sessions', label: 'nav.sessions', icon: 'receipt' },
     { to: '/parking/tariff', label: 'nav.tariff', icon: 'edit' },

@@ -31,27 +31,14 @@
    "unknown": "unknown colour"
   },
   "zone": {
-   "yellow_1_4": "No stopping (1.4)",
-   "yellow_1_10": "No parking (1.10)",
-   "yellow_1_17": "Stop / taxi stand (1.17)",
    "space": "Parking space",
    "gate": "Gate line",
    "boundary": "Analysis area"
-  },
-  "vstatus": {
-   "pending": "To review",
-   "confirmed": "Confirmed",
-   "rejected": "Rejected"
   },
   "session": {
    "grace": "Free period",
    "billable": "Paying",
    "closed": "Closed"
-  },
-  "timer": {
-   "counting": "counting",
-   "paused": "paused",
-   "violation": "violation"
   },
   "category": {
    "taxi": "Taxi",
@@ -83,8 +70,6 @@
   "reason": {
    "zone_enter": "Entered zone",
    "zone_exit": "Left zone",
-   "violation_start": "Stopped",
-   "violation": "Violation",
    "space_occupied": "Parked",
    "space_freed": "Space freed",
    "gate_in": "Gate in",
@@ -95,7 +80,6 @@
    "zone_enter": "Entered zone",
    "zone_exit": "Left zone",
    "stationary": "Stopped",
-   "violation_candidate": "Violation",
    "space_occupied": "Space taken",
    "space_freed": "Space freed",
    "gate_cross": "Crossed gate",
@@ -105,7 +89,6 @@
    "camera_offline": "Camera offline"
   },
   "alert": {
-   "violation_candidate": "New violation",
    "lot_almost_full": "Lot almost full",
    "camera_offline": "Camera offline"
   },
@@ -138,7 +121,6 @@
   "vehicle": "Vehicle",
   "zone": "Zone",
   "duration": "Duration",
-  "fine": "Fine (reference)",
   "amount": "Amount",
   "occupancy": "Occupied",
   "test": "Test message from the CCTV platform"
@@ -156,7 +138,6 @@
  },
  "module": {
   "core": "Core",
-  "yellow_line": "Yellow Line",
   "parking": "Parking"
  }
 }

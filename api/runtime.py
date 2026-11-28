@@ -23,12 +23,12 @@ from engine.types import Event, Frame, Track, TrackUpdate, VehicleAttrs, Zone
 from . import dto
 from .engine_adapter import BaseAdapter, CameraSpec, offline_health
 from .locale import translator
-from .overlay_labels import grace_of, parking_extra, yellow_extra
+from .overlay_labels import grace_of, parking_extra
 from .models import AlertChannel, AlertEvent, AlertRule, Camera, EventRow, SnapshotRow, ZoneRow
 
 log = logging.getLogger("runtime")
 
-MODULE_NAMES = ("yellow_line", "parking")
+MODULE_NAMES = ("parking",)
 TRACKS_MIN_INTERVAL = 0.25          # ≤ 4 Hz per camera
 HEALTH_INTERVAL = 2.0
 
@@ -236,6 +236,8 @@ class Runtime:
         self.cameras = {c.id: dto.camera_spec(c) for c in cams}
         by_cam: dict[int, list[Zone]] = {}
         for r in rows:
+            if r.kind not in dto.ZONE_KINDS:      # zones of removed kinds (old DBs) are skipped
+                continue
             by_cam.setdefault(r.camera_id, []).append(dto.zone_from_row(r))
         for cid in set(self.cameras) | set(by_cam):
             self._set_zone_cache(cid, by_cam.get(cid, []))
@@ -467,39 +469,20 @@ class Runtime:
         if hub.client_count == 0:
             return
         active = dict(self.active_modules())
-        yl_done: set[str] = set()
-        if "yellow_line" in active:
-            for cid, spec in self.cameras.items():
-                if "yellow_line" not in spec.modules or not spec.enabled:
-                    continue
-                items = self._items(self.module_state("yellow_line", cid), "timers")
-                key = f"yl:{cid}"
-                yl_done.add(key)
-                if items or self._had_live.get(key):
-                    hub.publish("yl_timers", {"camera_id": cid, "items": items})
-                self._had_live[key] = bool(items)
-        # a camera that was disabled / removed / lost the module (or the module went off): clients
-        # still show its last timers, so say once that there are none
-        for key in [k for k, v in self._had_live.items() if k.startswith("yl:") and v and k not in yl_done]:
-            hub.publish("yl_timers", {"camera_id": int(key[3:]), "items": []})
-            self._had_live[key] = False
         if "parking" in active:
             items = self._items(self.module_state("parking", None), "sessions")
             if items or self._had_live.get("pk"):
                 hub.publish("pk_sessions", {"items": items})
             self._had_live["pk"] = bool(items)
         for name in active:
-            if name not in ("yellow_line", "parking"):
+            if name not in ("parking",):
                 hub.publish(f"{name}_state", self.module_state(name, None))
 
     def overlay_extra(self, camera_id: int) -> dict:
         extra: dict = {}
-        # parking first: a car in a yellow zone shows its timer even if it also stands in a space
         if "parking" in self.modules:
             extra.update(parking_extra(self.module_state("parking", camera_id), camera_id,
                                        grace_of(self.modules["parking"])))
-        if "yellow_line" in self.modules:
-            extra.update(yellow_extra(self.module_state("yellow_line", camera_id), camera_id))
         return extra
 
     def live_snapshot(self) -> dict:
@@ -656,14 +639,8 @@ class Runtime:
 
     def prune(self, older_than_days: float) -> int:
         cut = time.time() - older_than_days * 86400
-        # photos that evidence a violation are never pruned (the violation stays in the history)
-        keep: set[int] = set()
-        for name, m in list(self.modules.items()):
-            fn = getattr(m, "protected_snapshot_ids", None)
-            if callable(fn):
-                keep |= set(fn())
         with Session(self.ctx.db) as s:
-            rows = [r for r in s.exec(select(SnapshotRow).where(SnapshotRow.ts < cut)).all() if r.id not in keep]
+            rows = s.exec(select(SnapshotRow).where(SnapshotRow.ts < cut)).all()
             for r in rows:
                 for p in (r.frame_path, r.car_path, r.plate_path):
                     if p:

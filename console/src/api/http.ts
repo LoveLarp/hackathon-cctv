@@ -108,14 +108,6 @@ export const httpApi: Api = {
   photoUrl: (id, kind) => authUrl(`/api/snapshots/${id}/${kind}.jpg`),
   prune: (days) => post('/api/history/prune', { older_than_days: days }),
 
-  violations: (q) => get('/api/yellow_line/violations', q as Query),
-  confirmViolation: (id) => post(`/api/yellow_line/violations/${id}/confirm`),
-  rejectViolation: (id, reason) => post(`/api/yellow_line/violations/${id}/reject`, { reason }),
-  setViolationCategory: (id, category) => put(`/api/yellow_line/violations/${id}/category`, { category }),
-  evidenceUrl: (id, lang) => authUrl(`/api/yellow_line/violations/${id}/evidence.pdf`, { lang }),
-  violationsExportUrl: (q, lang) => authUrl('/api/yellow_line/violations/export.csv', { ...(q as Query), lang }),
-  ylStats: (q) => get('/api/yellow_line/stats', q),
-
   sessions: (q) => get('/api/parking/sessions', q as Query),
   session: (id) => get(`/api/parking/sessions/${id}`),
   setSessionCategory: (id, category) => put(`/api/parking/sessions/${id}/category`, { category }),

@@ -21,7 +21,7 @@ const presets = useAsync(() => api.presets())
 
 const form = reactive<CameraInput>({
   name: '', location: '', group: '', source_type: 'rtsp', url: '', username: 'admin', password: '',
-  preset: 'hikvision', channel: 1, modules: ['yellow_line'], enabled: true, fps_cap: 8, infer_size: 640,
+  preset: 'hikvision', channel: 1, modules: ['parking'], enabled: true, fps_cap: 8, infer_size: 640,
 })
 const conn = reactive({ ip: '', port: 554 })
 const manualUrl = ref(false)

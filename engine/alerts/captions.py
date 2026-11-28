@@ -42,10 +42,6 @@ def caption(event: dict, tr: Tr, camera_name: str = "", zone_label: str = "", tz
     lines.append(f"{tr('alert.camera', 'Camera')}: {cam}")
     if event.get("ts"):
         lines.append(f"{tr('alert.time', 'Time')}: {fmt_ts(float(event['ts']), tz)}")
-    plate = event.get("plate")
-    if plate:
-        shown = tr("alert.plate_na", "not read") if plate == "NA" else plate
-        lines.append(f"{tr('alert.plate', 'Plate')}: {shown}")
     desc = describe(tr, event.get("cls"), event.get("body"), event.get("colour"))
     if desc:
         lines.append(f"{tr('alert.vehicle', 'Vehicle')}: {desc}")

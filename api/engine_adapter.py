@@ -241,7 +241,7 @@ class BaseAdapter:
 
     def save_snapshot(self, update: TrackUpdate, track: Track | None, zone: Zone | None, zones: list[Zone],
                       out_dir: Path, stem: str) -> dict[str, str]:
-        """Writes {stem}_frame.jpg (+ _car, _plate when possible). Returns absolute paths by kind."""
+        """Writes {stem}_frame.jpg (+ _car when possible). Returns absolute paths by kind."""
         out_dir.mkdir(parents=True, exist_ok=True)
         img = update.frame.image
         paths: dict[str, str] = {}
@@ -262,11 +262,6 @@ class BaseAdapter:
                 p = out_dir / f"{stem}_car.jpg"
                 cv2.imwrite(str(p), img[b:d, a:c], [cv2.IMWRITE_JPEG_QUALITY, 88])
                 paths["car"] = str(p)
-            crop = track.plate.crop if track.plate is not None else None
-            if crop is not None and getattr(crop, "size", 0):
-                p = out_dir / f"{stem}_plate.jpg"
-                cv2.imwrite(str(p), crop, [cv2.IMWRITE_JPEG_QUALITY, 92])
-                paths["plate"] = str(p)
         return paths
 
     def run_test(self, job: JobRun) -> dict:

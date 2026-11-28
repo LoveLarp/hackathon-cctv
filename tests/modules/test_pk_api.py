@@ -14,9 +14,9 @@ from test_pk_module import SPACE_CAM, empty, make_module, park
 ALM = ZoneInfo("Asia/Almaty")
 T0 = datetime(2026, 11, 26, 10, 0, tzinfo=ALM).timestamp()
 
-DTO_KEYS = {"id", "plate", "plate_conf", "cls", "body", "colour", "space_zone_id", "space_label", "camera_id",
+DTO_KEYS = {"id", "cls", "body", "colour", "space_zone_id", "space_label", "camera_id",
             "entry_ts", "exit_ts", "duration_s", "state", "category", "amount_kzt", "entry_snapshot_id",
-            "exit_snapshot_id", "global_id", "space_snapshot_id", "track_id", "closed_by"}
+            "exit_snapshot_id", "space_snapshot_id", "track_id", "closed_by"}
 
 
 @pytest.fixture
@@ -28,32 +28,31 @@ def ctx(services: FakeServices):
     return m, TestClient(app), services
 
 
-def closed_session(m, start, minutes, plate="123ABC02"):
-    park(m, start, start + minutes * 60, step=30, plate=plate)
+def closed_session(m, start, minutes):
+    park(m, start, start + minutes * 60, step=30)
     empty(m, start + minutes * 60, start + minutes * 60 + 12)
 
 
 def test_sessions_list_shape_and_filters(ctx):
     m, c, _ = ctx
     closed_session(m, T0, 61)                         # last seen at +60:30 → 61 started minutes
-    park(m, T0 + 4000, T0 + 4020, plate="777KZA01")
+    park(m, T0 + 4000, T0 + 4020)
     r = c.get("/api/parking/sessions")
     assert r.status_code == 200
     items = r.json()
     assert isinstance(items, list) and len(items) == 2
     assert set(items[0]) == DTO_KEYS
-    assert items[0]["plate"] == "777KZA01" and items[0]["state"] == "billable"
+    assert items[0]["state"] == "billable" and "plate" not in items[0] and "global_id" not in items[0]
     assert items[1]["state"] == "closed" and items[1]["amount_kzt"] == 204
-    assert [s["plate"] for s in c.get("/api/parking/sessions", params={"state": "closed"}).json()] == ["123ABC02"]
+    assert [s["state"] for s in c.get("/api/parking/sessions", params={"state": "closed"}).json()] == ["closed"]
     assert len(c.get("/api/parking/sessions", params={"state": "billable"}).json()) == 1
-    assert len(c.get("/api/parking/sessions", params={"plate": "777kza"}).json()) == 1
     assert len(c.get("/api/parking/sessions", params={"from": T0 + 100}).json()) == 1
 
 
 def test_sessions_filter_by_camera_and_space_and_photo_fields(ctx):
     m, c, s = ctx
     closed_session(m, T0, 30)
-    park(m, T0 + 4000, T0 + 4020, plate="777KZA01")
+    park(m, T0 + 4000, T0 + 4020)
     items = c.get("/api/parking/sessions", params={"camera_id": SPACE_CAM, "space_zone_id": 30}).json()
     assert len(items) == 2 and all(x["space_zone_id"] == 30 for x in items)
     assert c.get("/api/parking/sessions", params={"camera_id": SPACE_CAM + 100}).json() == []
@@ -74,15 +73,27 @@ def test_get_session_and_404(ctx):
     assert c.get("/api/parking/sessions/99").status_code == 404
 
 
-def test_plate_edit(ctx):
+def test_plate_endpoint_is_gone(ctx):
     m, c, s = ctx
-    s.categories["321XYZ05"] = "subscriber"
-    park(m, T0, T0 + 20, plate="NA")
-    assert c.put("/api/parking/sessions/1/plate", json={"plate": "bad"}).status_code == 422
-    r = c.put("/api/parking/sessions/1/plate", json={"plate": "321 xyz 05"}).json()
-    assert r["plate"] == "321XYZ05" and r["category"] == "subscriber" and r["amount_kzt"] == 0
-    park(m, T0 + 20, T0 + 30, plate="999OCR02", still_since=T0)   # OCR no longer overrides a manual plate
-    assert c.get("/api/parking/sessions/1").json()["plate"] == "321XYZ05"
+    park(m, T0, T0 + 20)
+    assert c.put("/api/parking/sessions/1/plate", json={"plate": "321XYZ05"}).status_code in (404, 405)
+
+
+def test_category_edit(ctx):
+    m, c, s = ctx
+    park(m, T0, T0 + 20)
+    s.clock = T0 + 7200
+    assert c.get("/api/parking/categories").json()["items"][:2] == ["taxi", "route"]
+    assert c.put("/api/parking/sessions/1/category", json={"category": "nope"}).status_code == 422
+    assert c.put("/api/parking/sessions/9/category", json={"category": "taxi"}).status_code == 404
+    r = c.put("/api/parking/sessions/1/category", json={"category": "Subscriber"}).json()
+    assert r["category"] == "subscriber" and r["amount_kzt"] == 0 and set(r) == DTO_KEYS
+    r = c.put("/api/parking/sessions/1/category", json={"category": "resident"}).json()
+    assert r["category"] == "resident" and r["amount_kzt"] == 200      # 2 h = 400, multiplier 0.5
+    assert c.put("/api/parking/sessions/1/category", json={"category": None}).json()["category"] is None
+    empty(m, T0 + 20, T0 + 40)        # the space frees: the closed session keeps its category-aware amount
+    c.put("/api/parking/sessions/1/category", json={"category": "subscriber"})
+    assert c.get("/api/parking/sessions/1").json()["amount_kzt"] == 0
 
 
 def test_manual_close(ctx):
@@ -137,18 +148,18 @@ def test_tariff_roundtrip(ctx):
 def test_tariff_change_affects_open_not_closed(ctx):
     m, c, s = ctx
     closed_session(m, T0, 61)
-    park(m, T0 + 4000, T0 + 4020, plate="777KZA01")
+    park(m, T0 + 4000, T0 + 4020)
     t = c.get("/api/parking/tariff").json()
     c.put("/api/parking/tariff", json={**t, "day_rate": 0, "night_rate": 0})
-    items = {i["plate"]: i for i in c.get("/api/parking/sessions").json()}
-    assert items["123ABC02"]["amount_kzt"] == 204
-    assert items["777KZA01"]["amount_kzt"] == 0
+    items = {i["state"]: i for i in c.get("/api/parking/sessions").json()}
+    assert items["closed"]["amount_kzt"] == 204
+    assert items["billable"]["amount_kzt"] == 0
 
 
 def test_revenue_buckets(ctx):
     m, c, s = ctx
     closed_session(m, T0, 61)                          # 204 ₸, closes on Nov 26
-    closed_session(m, T0 + 86400, 121, plate="555AAA02")   # 2 h 0:30 → 121 min → 404 ₸, Nov 27
+    closed_session(m, T0 + 86400, 121)   # 2 h 0:30 → 121 min → 404 ₸, Nov 27
     day0 = datetime(2026, 11, 26, tzinfo=ALM).timestamp()
     r = c.get("/api/parking/revenue", params={"from": day0, "to": day0 + 3 * 86400, "bucket": "day"}).json()
     assert [b["ts"] for b in r] == [day0, day0 + 86400, day0 + 2 * 86400]
@@ -164,8 +175,8 @@ def test_csv_export(ctx):
     r = c.get("/api/parking/sessions/export.csv", params={"lang": "kk"})
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     lines = r.content.decode("utf-8-sig").strip().splitlines()
-    assert len(lines) == 2 and "Нөмір" in lines[0]
-    assert "123ABC02" in lines[1] and "26.11.2026 10:00:00" in lines[1] and lines[1].endswith(",204")
+    assert len(lines) == 2 and "Нөмір" not in lines[0]
+    assert "26.11.2026 10:00:00" in lines[1] and lines[1].endswith(",204")
 
 
 @pytest.mark.parametrize("lang", ["kk", "ru", "en"])
@@ -179,7 +190,7 @@ def test_receipt_pdf(ctx, lang):
 
 def test_receipt_pdf_open_session_and_404(ctx):
     m, c, s = ctx
-    s.categories["123ABC02"] = "resident"
     park(m, T0, T0 + 20)
+    m.set_category(1, "resident")
     assert c.get("/api/parking/sessions/1/receipt.pdf").content.startswith(b"%PDF")
     assert c.get("/api/parking/sessions/9/receipt.pdf").status_code == 404

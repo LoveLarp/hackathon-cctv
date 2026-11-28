@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlmodel import Session, select
 
 from modules.common.i18n import lang_of, tr
-from modules.common.plates import is_valid, normalize
+from modules.common.appearance import CATEGORIES
 from modules.common.runtime import csv_bytes, fmt_dt, fmt_duration
 
 from . import tariff as tariff_engine
@@ -18,8 +18,8 @@ from .models import PKSession
 from .reports import receipt_pdf
 
 
-class PlateBody(BaseModel):
-    plate: str
+class CategoryBody(BaseModel):
+    category: str | None = None
 
 
 class TariffBody(BaseModel):
@@ -41,7 +41,7 @@ MAX_BUCKETS = 2000
 def build_router(mod) -> APIRouter:
     r = APIRouter(tags=["parking"])
 
-    def query_sessions(s: Session, state, from_, to, plate, limit, camera_id=None, space_zone_id=None) -> list[dict]:
+    def query_sessions(s: Session, state, from_, to, limit, camera_id=None, space_zone_id=None) -> list[dict]:
         q = select(PKSession)
         if camera_id is not None:
             q = q.where(PKSession.camera_id == camera_id)
@@ -51,8 +51,6 @@ def build_router(mod) -> APIRouter:
             q = q.where(PKSession.entry_ts >= from_)
         if to is not None:
             q = q.where(PKSession.entry_ts <= to)
-        if plate:
-            q = q.where(PKSession.plate.contains(normalize(plate)))
         if state == "closed":
             q = q.where(PKSession.exit_ts != None)  # noqa: E711
         elif state in ("grace", "billable"):
@@ -70,21 +68,21 @@ def build_router(mod) -> APIRouter:
 
     @r.get("/sessions")
     def sessions(state: str | None = None, from_: float | None = Query(None, alias="from"),
-                 to: float | None = None, plate: str | None = None, limit: int = Query(1000, ge=1, le=10000),
+                 to: float | None = None, limit: int = Query(1000, ge=1, le=10000),
                  camera_id: int | None = None, space_zone_id: int | None = None):
         with Session(mod.engine) as s:
-            return query_sessions(s, state, from_, to, plate, limit, camera_id, space_zone_id)
+            return query_sessions(s, state, from_, to, limit, camera_id, space_zone_id)
 
     @r.get("/sessions/export.csv")
     def export_csv(state: str | None = None, from_: float | None = Query(None, alias="from"),
-                   to: float | None = None, plate: str | None = None, lang: str | None = None):
+                   to: float | None = None, lang: str | None = None):
         lg = lang_of(lang)
         with Session(mod.engine) as s:
-            items = query_sessions(s, state, from_, to, plate, 100000)
-        header = ["id", tr(lg, "plate"), tr(lg, "camera"), tr(lg, "pk.space"), tr(lg, "pk.entry"),
+            items = query_sessions(s, state, from_, to, 100000)
+        header = ["id", tr(lg, "camera"), tr(lg, "pk.space"), tr(lg, "pk.entry"),
                   tr(lg, "pk.exit"), tr(lg, "duration"), "duration_s", tr(lg, "category"),
                   tr(lg, "status"), tr(lg, "pk.amount") + " (₸)"]
-        rows = [[d["id"], d["plate"], d["camera_id"], d["space_label"], fmt_dt(d["entry_ts"]),
+        rows = [[d["id"], d["camera_id"], d["space_label"], fmt_dt(d["entry_ts"]),
                  fmt_dt(d["exit_ts"]) if d["exit_ts"] else "", fmt_duration(d["duration_s"]),
                  round(d["duration_s"]), d["category"] or "", tr(lg, f"enum.sstate.{d['state']}"),
                  d["amount_kzt"]] for d in items]
@@ -96,21 +94,19 @@ def build_router(mod) -> APIRouter:
         with Session(mod.engine) as s:
             return mod.dto(get_or_404(s, sid), mod.services.now())
 
-    @r.put("/sessions/{sid}/plate")
-    def set_plate(sid: int, body: PlateBody):
-        p = normalize(body.plate)
-        if not is_valid(p):
-            raise HTTPException(422, f"invalid plate: {body.plate}")
-        with mod._lock, Session(mod.engine) as s:
-            x = get_or_404(s, sid)
-            x.plate, x.plate_conf, x.plate_manual = p, 1.0, True
-            x.category = mod.category(p)
-            if x.exit_ts is not None:
-                x.amount_kzt = tariff_engine.amount(mod.tariff, x.entry_ts, x.exit_ts, x.category)
-            s.add(x)
-            s.commit()
-            s.refresh(x)
-            return mod.dto(x, mod.services.now())
+    @r.get("/categories")
+    def categories():
+        return {"items": list(CATEGORIES)}
+
+    @r.put("/sessions/{sid}/category")
+    def set_category(sid: int, body: CategoryBody):
+        cat = (body.category or "").strip().lower() or None
+        if cat is not None and cat not in CATEGORIES:
+            raise HTTPException(422, f"unknown category: {body.category}")
+        x = mod.set_category(sid, cat)
+        if x is None:
+            raise HTTPException(404, "session not found")
+        return mod.dto(x, mod.services.now())
 
     @r.post("/sessions/{sid}/close")
     def close(sid: int):

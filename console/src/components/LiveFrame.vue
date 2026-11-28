@@ -86,13 +86,13 @@ function zoneClass(z: Zone): string[] {
   const c = [`z-${z.kind}`]
   if (z.kind === 'space') {
     const s = sessionBySpace.value.get(z.id)
-    if (s) c.push(s.state === 'billable' && s.amount_kzt > 0 ? 'is-due' : 'is-taken')
+    if (s) c.push(s.state === 'billable' && s.amount_kzt > 0 ? 'is-paid' : 'is-taken')
   }
   if (violatingZones.value.has(z.id)) c.push('is-due')
   return c
 }
 
-// ----- labels: calm by design. Plates never go on the video. Only a car that matters gets a chip: its
+// ----- labels: calm by design. Only a car that matters gets a chip: its
 // yellow-zone timer, or what it owes in a paid space. Spaces get a small label where there is room.
 function timerTone(x: YlTimer): string {
   if (x.state === 'violation') return 'due'
@@ -100,7 +100,7 @@ function timerTone(x: YlTimer): string {
   return x.elapsed_s / x.limit_s >= 0.75 ? 'warn' : 'ok'
 }
 function sessionTone(s: SessionDTO): string {
-  return s.state === 'billable' && s.amount_kzt > 0 ? 'due' : 'ok'
+  return s.state === 'billable' && s.amount_kzt > 0 ? 'paid' : 'ok'
 }
 /** The open session of the space this track stands in (by tracker id first, then by zone). */
 function sessionOf(tr: TrackDTO): SessionDTO | undefined {
@@ -133,8 +133,7 @@ function boxTone(tr: TrackDTO): string {
 function chipText(r: { timer?: YlTimer; session?: SessionDTO }): string {
   if (r.timer) {
     const el = formatClock(r.timer.elapsed_s)
-    if (r.timer.state === 'paused') return `${t('live.paused')} ${el}`
-    return props.compact ? el : `${el} / ${formatClock(r.timer.limit_s)}`
+    return props.compact || r.timer.state === 'paused' ? el : `${el} / ${formatClock(r.timer.limit_s)}`
   }
   const s = r.session!
   return s.state === 'grace' ? formatClock(graceMin.value * 60 - s.duration_s) : formatKzt(s.amount_kzt)
@@ -176,12 +175,13 @@ const labels = computed(() => {
         const bottom = Math.max(...z.polygon.map((p) => p[1]))
         const x = Math.min(...top.map((p) => p[0])) + px(4)
         const y = Math.max(...top.map((p) => p[1])) + px(3)
-        const st = zoneClass(z).includes('is-due') ? 'due' : zoneClass(z).includes('is-taken') ? 'ok' : 'free'
+        const zc = zoneClass(z)
+        const st = zc.includes('is-paid') ? 'paid' : zc.includes('is-taken') ? 'ok' : 'free'
         items.push({ key: `z${z.id}`, text: z.label, cls: `zl zl-${st}`, fontPx: smallPx,
           spots: [[x, y], [x, bottom - px(smallPx * 1.45 + 3)]] })
       } else {
         const [ax, ay] = labelAnchor(z)
-        const text = z.kind === 'gate' ? z.label : `${zoneCode(z.kind)} ${z.label.replace(/^1\.\d+\s*·\s*/, '')}`.trim()
+        const text = z.kind === 'gate' ? z.label : zoneCode(z.kind)
         const lh = px(smallPx * 1.45)
         items.push({ key: `z${z.id}`, text, cls: `zl zl-${z.kind === 'gate' ? 'gate' : 'yellow'}`, fontPx: smallPx,
           spots: [[ax, ay - lh - px(2)], [ax, ay + px(2)]] })
@@ -374,9 +374,9 @@ img.layer {
   fill: rgb(var(--frame-ok-rgb) / 0.08);
   stroke: rgb(var(--frame-ok-rgb) / 0.7);
 }
-.z-space.is-due .fill {
-  fill: rgb(var(--frame-due-rgb) / 0.1);
-  stroke: rgb(var(--frame-due-rgb) / 0.75);
+.z-space.is-paid .fill {
+  fill: rgb(var(--frame-paid-rgb) / 0.08);
+  stroke: rgb(var(--frame-paid-rgb) / 0.75);
 }
 .z-yellow_1_4.is-due .fill,
 .z-yellow_1_10.is-due .fill,
@@ -416,8 +416,8 @@ img.layer {
 .box-pk-ok {
   stroke: rgb(var(--frame-ok-rgb) / 0.5);
 }
-.box-pk-due {
-  stroke: rgb(var(--frame-due-rgb) / 0.55);
+.box-pk-paid {
+  stroke: rgb(var(--frame-paid-rgb) / 0.6);
 }
 .box-ok {
   stroke: var(--frame-ok);
@@ -467,8 +467,9 @@ img.layer {
 .zl-ok {
   color: var(--frame-ok-ink);
 }
-.zl-due {
-  color: var(--frame-due-ink);
+.zl-paid,
+.tone-paid {
+  color: var(--frame-paid);
 }
 .zl-yellow {
   color: var(--marking);

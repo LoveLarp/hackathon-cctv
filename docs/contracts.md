@@ -21,7 +21,7 @@ Camera object:
 - `GET /api/cameras/presets` → `[{key, label, url_template, fields:["ip","port","username","password","channel"]}]`
 - `POST /api/cameras/discover` → `[{ip, xaddr, manufacturer?, model?}]` (ONVIF WS-Discovery, about 3 s)
 - `GET /api/cameras/{id}/snapshot` → image/jpeg (the latest raw frame)
-- `GET /api/cameras/{id}/stream?overlay=1` → multipart MJPEG with zones, boxes, plates and timers drawn on
+- `GET /api/cameras/{id}/stream?overlay=1` → multipart MJPEG with zones, boxes and timers drawn on
 - `GET /api/camera-groups` → `[{name, camera_ids}]`
 
 ## Geometry (zones)
@@ -31,39 +31,35 @@ Zone object = `engine.types.Zone` as JSON: `{"id","camera_id","kind","label","po
 
 ## Live
 - `GET /api/live` → `{cameras:[{id, health, tracks:[TrackDTO]}], modules:{yellow_line:{...}, parking:{...}}}`
-- TrackDTO: `{camera_id, track_id, bbox, cls, plate:"123ABC02"|"NA", plate_conf, body, colour, speed, stationary_s, zone_ids, global_id}`
+- TrackDTO: `{camera_id, track_id, bbox, cls, body, colour, speed, stationary_s, zone_ids}`
 - WS `/ws?token=` sends JSON messages `{"type": ..., "data": ...}`:
   - `tracks` `{camera_id, ts, tracks:[TrackDTO]}` (≤ 4 Hz per camera)
   - `event` = Event JSON (`engine.types.Event`, with `attrs` flattened)
   - `camera_health` `{camera_id, health}`
-  - `yl_timers` `{camera_id, items:[{zone_id, track_id, plate, elapsed_s, limit_s, state:"counting|paused|violation"}]}`
+  - `yl_timers` `{camera_id, items:[{zone_id, track_id, elapsed_s, limit_s, state:"counting|paused|violation"}]}`
   - `pk_sessions` `{items:[SessionDTO]}` (1 Hz while any session is open)
   - `test_progress` `{job_id, progress, state}`
 
 ## History (photos)
-Snapshot object: `{"id","camera_id","ts","reason":"zone_enter|zone_exit|violation_start|violation|space_occupied|space_freed|gate_in|gate_out|manual","track_id","plate","cls","body","colour","zone_id","module","frame_url","car_url","plate_url"}`
-- `GET /api/history?camera_id&from&to&plate&colour&body&zone_id&module&reason&limit&offset` → `{items, total}`
+Snapshot object: `{"id","camera_id","ts","reason":"zone_enter|zone_exit|violation_start|violation|space_occupied|space_freed|gate_in|gate_out|manual","track_id","cls","body","colour","zone_id","module","frame_url","car_url"}`
+- `GET /api/history?camera_id&from&to&colour&body&zone_id&module&reason&limit&offset` → `{items, total}`
 - `GET /api/history/timeline?camera_id&from&to&bucket=60` → `[{ts, count}]` (density used for scrubbing)
-- `GET /api/snapshots/{id}/{frame|car|plate}.jpg`
+- `GET /api/snapshots/{id}/{frame|car}.jpg`
 - `POST /api/history/prune` `{older_than_days}`
 
-## Plate database
-Entry object: `{"id","plate","owner","category","valid_from","valid_to","note"}`. Categories: `taxi, route, municipal, emergency` (exempt in Yellow Line); `subscriber, resident, disabled, staff` (Parking tariff); `blacklist` (alert).
-- `GET /api/plates?q&category`, `POST/PUT/DELETE /api/plates[/{id}]`
-- `POST /api/plates/import/preview` multipart file (CSV or XLSX) → `{columns, sample_rows, suggested_mapping}`
-- `POST /api/plates/import` multipart file + `mapping` JSON → `{inserted, updated, errors:[{row, message}]}`
-- `GET /api/plates/export.csv`
+## Plates
+Licence plates are not read, stored or shown anywhere (no `/api/plates`, no plate fields). Categories (`taxi, route, municipal, emergency` exempt in Yellow Line; `subscriber, resident, disabled, staff` tariff multipliers) are set by an operator per session / violation: `PUT .../category {"category": "taxi"|null}`, list: `GET .../categories` → `{items:[...]}`.
 
 ## Yellow Line module (`/api/yellow_line`)
-Violation: `{"id","camera_id","zone_id","zone_kind","zone_label","track_id","plate","plate_conf","cls","body","colour","started_ts","flagged_ts","ended_ts","duration_s","status":"pending|confirmed|rejected","reject_reason","repeat":false,"fine_mrp":5,"fine_kzt":21625,"snapshot_ids":[...]}`
-- `GET /violations?status&camera_id&from&to&plate` → `{items,total}`
-- `POST /violations/{id}/confirm`, `POST /violations/{id}/reject {reason}`, `PUT /violations/{id}/plate {plate}`
+Violation: `{"id","camera_id","zone_id","zone_kind","zone_label","track_id","cls","body","colour","started_ts","flagged_ts","ended_ts","duration_s","status":"pending|confirmed|rejected","reject_reason","repeat":false,"fine_mrp":5,"fine_kzt":21625,"snapshot_ids":[...],"category":null|"taxi"}` (`repeat` is always false: repeat offences were plate-based)
+- `GET /violations?status&camera_id&from&to` → `{items,total}`
+- `POST /violations/{id}/confirm`, `POST /violations/{id}/reject {reason}`, `PUT /violations/{id}/category {category}`, `GET /categories` (confirming never needs a plate)
 - `GET /violations/{id}/evidence.pdf`, `GET /violations/export.csv?...`
 - `GET /stats?from&to` → `{by_zone_kind, by_hour, confirmed, rejected, pending}`
 
 ## Parking module (`/api/parking`)
-SessionDTO: `{"id","plate","plate_conf","cls","body","colour","space_zone_id","space_label","camera_id","entry_ts","exit_ts","duration_s","state":"grace|billable|closed","category","amount_kzt","entry_snapshot_id","exit_snapshot_id","global_id"}`
-- `GET /sessions?state&from&to&plate`, `GET /sessions/{id}`, `PUT /sessions/{id}/plate {plate}`, `POST /sessions/{id}/close` (manual close)
+SessionDTO: `{"id","cls","body","colour","space_zone_id","space_label","camera_id","entry_ts","exit_ts","duration_s","state":"grace|billable|closed","category","amount_kzt","entry_snapshot_id","exit_snapshot_id","space_snapshot_id","track_id","closed_by"}`
+- `GET /sessions?state&from&to&camera_id&space_zone_id`, `GET /sessions/{id}`, `PUT /sessions/{id}/category {category}`, `GET /categories`, `POST /sessions/{id}/close` (manual close)
 - `GET /sessions/{id}/receipt.pdf`, `GET /sessions/export.csv`
 - `GET /occupancy` → `{total, occupied, free, by_camera:[{camera_id, spaces:[{zone_id,label,tag,state:"free|occupied",session_id}]}]}`
 - `GET/PUT /tariff` → `{"grace_min":15,"charge_from":"arrival|after_grace","unit":"hour|started_hour","day_rate":200,"night_rate":100,"night_from":"22:00","night_to":"07:00","daily_cap":2000,"category_rules":{"subscriber":0,"resident":0.5,"disabled":0,"staff":0},"tz":"Asia/Almaty"}` (category value = price multiplier)

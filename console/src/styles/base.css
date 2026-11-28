@@ -119,6 +119,14 @@ p {
   opacity: 0.5;
   cursor: not-allowed;
 }
+/* A disabled primary must not still look like the main action: grey it out, not just fade it. */
+.btn-primary:disabled,
+.btn-primary[aria-disabled='true'] {
+  opacity: 1;
+  background: var(--sunken);
+  border-color: var(--line-strong);
+  color: var(--faint);
+}
 .btn-primary {
   background: var(--accent);
   border-color: var(--accent);
@@ -131,7 +139,8 @@ p {
   border-color: var(--accent-hover);
 }
 .btn-primary:disabled:hover {
-  background: var(--accent);
+  background: var(--sunken);
+  border-color: var(--line-strong);
 }
 .btn-quiet {
   border-color: transparent;

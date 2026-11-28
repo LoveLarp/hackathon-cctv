@@ -126,8 +126,9 @@ def test_live_shows_tracks_and_module_state(api, stub):
 
     live = wait_for(has_tracks)
     t = live["cameras"][0]["tracks"][0]
-    assert set(t) >= {"camera_id", "track_id", "bbox", "cls", "plate", "plate_conf", "body", "colour", "speed",
-                      "stationary_s", "zone_ids", "global_id"}
+    assert set(t) >= {"camera_id", "track_id", "bbox", "cls", "body", "colour", "speed",
+                      "stationary_s", "zone_ids"}
+    assert not {"plate", "plate_conf", "global_id"} & set(t)
     assert "yellow_line" in live["modules"]
     assert wait_for(lambda: stub.updates > 0 and stub.ticks > 0)
 

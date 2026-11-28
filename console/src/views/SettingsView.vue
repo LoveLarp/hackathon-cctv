@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import type { Settings } from '../api/types'
-import { useSession } from '../stores/session'
+import { useSession, type ModuleView } from '../stores/session'
 import { useToast } from '../stores/toast'
 import { errorText, useAsync } from '../lib/useAsync'
 import { formatKzt } from '../lib/format'
@@ -22,6 +22,7 @@ const saving = ref(false)
 const pruneDays = ref(14)
 const pruning = ref(false)
 const pw = ref({ next: '', repeat: '' })
+const views: ModuleView[] = ['yellow_line', 'parking', 'both']
 
 async function save(): Promise<void> {
   if (!form.value) return
@@ -93,7 +94,7 @@ async function changePassword(): Promise<void> {
           <div class="grid-form">
             <label class="field"><span>{{ t('settings.mrp') }}</span><input v-model.number="form.mrp_kzt" class="input num" type="number" min="1000" step="1" /></label>
           </div>
-          <p class="hint num">{{ t('settings.mrp_hint', { five: formatKzt(form.mrp_kzt * 5), ten: formatKzt(form.mrp_kzt * 10), one: formatKzt(form.mrp_kzt) }) }}</p>
+          <p class="hint num">{{ t('settings.mrp_hint', { five: formatKzt(form.mrp_kzt * 5), one: formatKzt(form.mrp_kzt) }) }}</p>
         </fieldset>
 
         <fieldset>
@@ -118,6 +119,13 @@ async function changePassword(): Promise<void> {
 
         <fieldset>
           <legend>{{ t('settings.account') }}</legend>
+          <div class="field">
+            <span>{{ t('settings.view') }}</span>
+            <div class="seg" role="group" :aria-label="t('settings.view')">
+              <button v-for="m in views" :key="m" type="button" :aria-pressed="s.moduleView === m" @click="s.moduleView = m">{{ t(`module.${m}`) }}</button>
+            </div>
+            <p class="hint">{{ t('settings.view_hint') }}</p>
+          </div>
           <form class="grid-form" @submit.prevent="changePassword">
             <label class="field"><span>{{ t('settings.new_password') }}</span><input v-model="pw.next" class="input" type="password" autocomplete="new-password" /></label>
             <label class="field"><span>{{ t('setup.repeat') }}</span><input v-model="pw.repeat" class="input" type="password" autocomplete="new-password" :aria-invalid="!!pw.repeat && pw.repeat !== pw.next" /></label>

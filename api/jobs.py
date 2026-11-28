@@ -18,7 +18,7 @@ from typing import Iterator
 import cv2
 from sqlmodel import Session, SQLModel
 
-from engine.types import NA_PLATE, Event, Frame, Track, TrackUpdate, Zone
+from engine.types import Event, Frame, Track, TrackUpdate, Zone
 
 from . import dto
 from .db import make_engine
@@ -99,9 +99,6 @@ class JobServices:
 
     def camera_ids(self, module: str | None = None) -> list[int]:
         return [0]
-
-    def plate_category(self, plate: str) -> str | None:
-        return self._ctx.plate_index.category(plate)
 
     def setting(self, key: str, default=None):
         if key == "_db_engine":
@@ -294,7 +291,7 @@ def events_csv(events: list[dict], lang: str) -> str:
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow([tr(lang, "export.video_t"), tr(lang, "export.ts"), tr(lang, "export.type"), tr(lang, "export.module"),
-                tr(lang, "export.zone"), tr(lang, "export.track"), tr(lang, "export.plate"),
+                tr(lang, "export.zone"), tr(lang, "export.track"),
                 tr(lang, "export.vehicle"), "data"])
     for e in events:
         veh = " · ".join(x for x in (tr(lang, f"enum.cls.{e['cls']}", e["cls"]) if e.get("cls") else "",
@@ -304,6 +301,6 @@ def events_csv(events: list[dict], lang: str) -> str:
         w.writerow([f"{e.get('video_t', 0):.2f}", fmt_ts(e.get("ts", 0)),
                     tr(lang, f"enum.event.{e['type']}", e["type"]), tr(lang, f"module.{e.get('module')}", e.get("module", "")),
                     e.get("zone_id") if e.get("zone_id") is not None else "",
-                    e.get("track_id") if e.get("track_id") is not None else "", e.get("plate") or NA_PLATE, veh,
+                    e.get("track_id") if e.get("track_id") is not None else "", veh,
                     json.dumps(e.get("data") or {}, ensure_ascii=False, default=str)])
     return "﻿" + buf.getvalue()

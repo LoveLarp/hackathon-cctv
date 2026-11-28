@@ -63,10 +63,10 @@ def _photo(data: bytes | None, width: float, height: float, missing: str, st):
 
 
 def build_pdf(*, title: str, note: str | None, rows: list[tuple[str, str]],
-              photos: list[tuple[str, bytes | None]], small_photo: tuple[str, bytes | None] | None,
-              footer: list[str], missing_photo: str) -> bytes:
+              photos: list[tuple[str, bytes | None]], footer: list[str], missing_photo: str,
+              small_photo: tuple[str, bytes | None] | None = None) -> bytes:
     """rows: label/value pairs. photos: up to two large captioned images side by side.
-    small_photo: an optional narrow image (plate crop) placed under them."""
+    small_photo: an optional narrow captioned image placed under them."""
     _fonts()
     st = _styles()
     buf = io.BytesIO()

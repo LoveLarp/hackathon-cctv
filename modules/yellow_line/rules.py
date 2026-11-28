@@ -13,7 +13,6 @@ EXEMPT_ON_1_17 = frozenset({"taxi", "route"}) | EXEMPT_EVERYWHERE
 
 JITTER_S = 3.0          # moving or leaving the zone for at most this long does not reset a timer
 CONGESTION_MIN = 3      # at least this many stationary cars before congestion can pause timers
-REPEAT_WINDOW_S = 365 * 86400
 REID_WINDOW_S = 30.0    # a vanished track's timer waits this long for a replacement track id
 
 
@@ -48,15 +47,18 @@ def limit_for(zone: Zone, get_setting) -> float:
     return float(get_setting(LIMIT_SETTING[zone.kind], DEFAULT_LIMITS[zone.kind]))
 
 
-def is_exempt(zone_kind: str, cls: VehicleClass | str, plate_category: str | None) -> bool:
-    cat = (plate_category or "").lower()
+def category_exempt(zone_kind: str, category: str | None) -> bool:
+    """Is a manually set category (taxi, route, ...) exempt on this kind of zone?"""
+    cat = (category or "").lower()
     if cat in EXEMPT_EVERYWHERE:
         return True
-    if zone_kind == "yellow_1_17":
-        if str(getattr(cls, "value", cls)) == VehicleClass.bus.value:
-            return True
-        return cat in EXEMPT_ON_1_17
-    return False
+    return zone_kind == "yellow_1_17" and cat in EXEMPT_ON_1_17
+
+
+def is_exempt(zone_kind: str, cls: VehicleClass | str, category: str | None) -> bool:
+    if zone_kind == "yellow_1_17" and str(getattr(cls, "value", cls)) == VehicleClass.bus.value:
+        return True
+    return category_exempt(zone_kind, category)
 
 
 def is_congested(n_in_zone: int, n_stationary: int, pct: float) -> bool:

@@ -73,5 +73,10 @@ def test_real_modules_on_live_fake_engine(real):
     closed = api.get(f"/api/parking/sessions/{sid}").json()
     assert closed["state"] == "closed" and closed["exit_snapshot_id"]
     assert api.as_(None).get(f"/api/parking/sessions/{sid}/receipt.pdf?token={api.token}&lang=ru").content[:4] == b"%PDF"
+    r = api.put(f"/api/parking/sessions/{sid}/category", json={"category": "resident"})
+    assert r.status_code == 200 and r.json()["category"] == "resident", r.text
+    assert api.get(f"/api/parking/sessions/{sid}").json()["category"] == "resident"
+    assert "plate" not in closed and "global_id" not in closed
     types = {e["type"] for e in api.get("/api/events", params={"limit": 200}).json()["items"]}
     assert {"space_occupied", "session_open", "session_close"} <= types
+    assert all("plate" not in e for e in api.get("/api/events", params={"limit": 20}).json()["items"])

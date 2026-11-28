@@ -1,4 +1,4 @@
-"""Evidence photos on disk: full frame with overlay, car crop, plate crop.
+"""Evidence photos on disk: full frame with overlay and car crop.
 
     save_snapshot(image, ts, camera_id, reason, zones=(), track=None, zone=None, base_dir=None) -> SnapshotFiles
     prune(older_than_days, base_dir=None, now=None) -> number of files removed
@@ -32,11 +32,10 @@ TZ = ZoneInfo("Asia/Almaty")
 class SnapshotFiles:
     frame_path: str
     car_path: str | None
-    plate_path: str | None
     rel: dict = field(default_factory=dict)     # same, relative to base_dir
 
     def as_dict(self) -> dict:
-        return {"frame_path": self.frame_path, "car_path": self.car_path, "plate_path": self.plate_path, "rel": self.rel}
+        return {"frame_path": self.frame_path, "car_path": self.car_path, "rel": self.rel}
 
 
 def _crop(img: np.ndarray, bbox, pad: float = 0.08) -> np.ndarray | None:
@@ -81,25 +80,17 @@ def save_snapshot(image: np.ndarray, ts: float, camera_id: int, reason: str, zon
     fp = day / f"{stem}_frame.jpg"
     _write(fp, full, quality)
 
-    cp = pp = None
+    cp = None
     if track is not None:
         car = _crop(image, track.bbox)
         if car is not None:
             cp = day / f"{stem}_car.jpg"
             _write(cp, car, quality)
-        pc = track.plate.crop if track.plate is not None else None
-        if pc is not None and pc.size:
-            if pc.shape[0] < 48:  # upscale tiny plate crops so they are legible in the UI
-                s = 48 / pc.shape[0]
-                pc = cv2.resize(pc, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
-            pp = day / f"{stem}_plate.jpg"
-            _write(pp, pc, 92)
 
     def rel(p):
         return None if p is None else str(p.relative_to(base))
 
-    return SnapshotFiles(str(fp), str(cp) if cp else None, str(pp) if pp else None,
-                         {"frame": rel(fp), "car": rel(cp), "plate": rel(pp)})
+    return SnapshotFiles(str(fp), str(cp) if cp else None, {"frame": rel(fp), "car": rel(cp)})
 
 
 def prune(older_than_days: float, base_dir: str | Path | None = None, now: float | None = None) -> int:
@@ -141,9 +132,9 @@ def prune(older_than_days: float, base_dir: str | Path | None = None, now: float
 
 def save(update, track: Track | None, zone: Zone | None, zones: list[Zone], out_dir: str | Path,
          stem: str) -> dict[str, str]:
-    """Platform entry point: write {stem}_frame.jpg (+ _car.jpg, _plate.jpg) into out_dir.
+    """Platform entry point: write {stem}_frame.jpg (+ _car.jpg) into out_dir.
 
-    Returns {"frame": path, "car": path?, "plate": path?} (absolute paths, missing kinds omitted).
+    Returns {"frame": path, "car": path?} (absolute paths, missing kinds omitted).
     The frame has the zones (the event's zone highlighted) and the track drawn on it.
     """
     from engine.drawing import draw_overlay as _platform_draw
@@ -169,12 +160,4 @@ def save(update, track: Track | None, zone: Zone | None, zones: list[Zone], out_
             cp = out / f"{stem}_car.jpg"
             _write(cp, car, 88)
             res["car"] = str(cp.resolve())
-        pc = track.plate.crop if track.plate is not None else None
-        if pc is not None and getattr(pc, "size", 0):
-            if pc.shape[0] < 48:
-                s = 48 / pc.shape[0]
-                pc = cv2.resize(pc, None, fx=s, fy=s, interpolation=cv2.INTER_CUBIC)
-            pp = out / f"{stem}_plate.jpg"
-            _write(pp, pc, 92)
-            res["plate"] = str(pp.resolve())
     return res

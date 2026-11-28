@@ -4,17 +4,12 @@ from __future__ import annotations
 import collections
 import logging
 import secrets
-import threading
 import time
 from pathlib import Path
 
 from fastapi import Request
-from sqlmodel import Session, select
-
-from engine.platedb import PlateIndex, PlateRecord
 
 from .hub import Hub
-from .models import Plate
 from .settings_store import SettingsStore
 
 
@@ -41,14 +36,11 @@ class AppContext:
         self.secret = self._load_secret()
         self.settings = SettingsStore(db)
         self.hub = Hub()
-        self.plate_index = PlateIndex()
-        self.plates_lock = threading.Lock()
         self.started_ts = time.time()
         self.log = RingLog()
         self.adapter = None
         self.runtime = None
         self.jobs = None
-        self.refresh_plates()
 
     def _load_secret(self) -> str:
         p = self.data_dir / "secret.key"
@@ -61,11 +53,6 @@ class AppContext:
         except OSError:
             pass
         return key
-
-    def refresh_plates(self) -> None:
-        with Session(self.db) as s:
-            rows = s.exec(select(Plate)).all()
-        self.plate_index.replace(PlateRecord(r.plate, r.category, r.valid_from, r.valid_to, r.owner) for r in rows)
 
 
 def get_ctx(request: Request) -> AppContext:

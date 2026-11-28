@@ -16,7 +16,7 @@ from .context import AppContext
 from .db import create_all, make_engine
 from .engine_adapter import BaseAdapter, make_adapter
 from .jobs import JobManager
-from .routes import alerts, cameras, history, plates, system
+from .routes import alerts, cameras, history, system
 from .routes import testing as testing_routes
 from .routes import auth as auth_routes
 from .runtime import Runtime, discover_modules
@@ -77,7 +77,7 @@ def create_app(data_dir: str | Path = "data", testing: bool = False, *,
     app = FastAPI(title="CCTV platform", version="0.1.0", lifespan=lifespan)
     app.state.ctx = ctx
 
-    for r in (auth_routes.router, cameras.router, history.router, plates.router, testing_routes.router, alerts.router,
+    for r in (auth_routes.router, cameras.router, history.router, testing_routes.router, alerts.router,
               system.router):
         app.include_router(r)
 

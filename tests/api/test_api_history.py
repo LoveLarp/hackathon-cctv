@@ -32,8 +32,6 @@ def test_history_filters(api):
     item = all_["items"][0]
     assert item["frame_url"] == f"/api/snapshots/{item['id']}/frame.jpg"
     assert h(camera_id=1)["total"] == 2
-    assert h(plate="123 abc")["total"] == 2
-    assert h(plate="777")["total"] == 1
     assert h(colour="black")["total"] == 1
     assert h(body="sedan", reason="violation")["total"] == 1
     assert h(zone_id=9)["total"] == 1
@@ -68,7 +66,7 @@ def test_module_snapshots_land_in_history_and_need_token(api, stub):
     assert snap["reason"] == "zone_enter" and snap["module"] == "yellow_line" and snap["zone_id"] > 0
     anon = api.as_(None)
     assert anon.get(snap["frame_url"]).status_code == 401
-    for kind in ("frame", "car", "plate"):
+    for kind in ("frame", "car"):
         url = snap[f"{kind}_url"]
         if not url:
             continue
@@ -76,6 +74,8 @@ def test_module_snapshots_land_in_history_and_need_token(api, stub):
         assert r.status_code == 200 and r.content[:2] == b"\xff\xd8", kind
     assert api.get(f"/api/snapshots/{snap['id']}/frame.jpg").status_code == 200
     assert api.get(f"/api/snapshots/{snap['id']}/thumb.jpg").status_code == 404
+    assert api.get(f"/api/snapshots/{snap['id']}/plate.jpg").status_code == 404      # plates are gone
+    assert "plate" not in snap and "plate_url" not in snap
     # the module's event was persisted, with the snapshot attached
     ev = api.get("/api/events", params={"type": "zone_enter"}).json()["items"]
     assert ev and ev[0]["snapshot_ids"]

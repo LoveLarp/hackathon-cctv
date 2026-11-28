@@ -1,8 +1,8 @@
 import type { Ref } from 'vue'
 import type {
   AlertChannel, AlertRecord, AlertRule, ApiKey, Camera, CameraGroup, CameraInput, CameraTestResult,
-  DiscoveredDevice, FrameOptions, FrameSource, HistoryQuery, ImportPreview, ImportResult, Lang, LiveState, ModuleName,
-  Occupancy, Page, PlateEntry, Preset, RevenuePoint, Role, SessionDTO, SessionQuery, Settings, Snapshot,
+  DiscoveredDevice, FrameOptions, FrameSource, HistoryQuery, Lang, LiveState, ModuleName,
+  Category, Occupancy, Page, Preset, RevenuePoint, Role, SessionDTO, SessionQuery, Settings, Snapshot,
   SystemHealth, Tariff, TestEvent, TestJob, TimelineBucket, UploadedVideo, User, Violation, ViolationQuery, WsMessages,
   WsType, YlStats, Zone,
 } from './types'
@@ -63,28 +63,21 @@ export interface Api {
 
   history(q: HistoryQuery): Promise<Page<Snapshot>>
   timeline(q: { camera_id?: number; from: number; to: number; bucket: number }): Promise<TimelineBucket[]>
-  photoUrl(snapshotId: number, kind: 'frame' | 'car' | 'plate'): string
+  photoUrl(snapshotId: number, kind: 'frame' | 'car'): string
   prune(olderThanDays: number): Promise<{ deleted: number }>
-
-  plates(q?: { q?: string; category?: string }): Promise<PlateEntry[]>
-  createPlate(body: Omit<PlateEntry, 'id'>): Promise<PlateEntry>
-  updatePlate(id: number, body: Omit<PlateEntry, 'id'>): Promise<PlateEntry>
-  deletePlate(id: number): Promise<void>
-  importPreview(file: File): Promise<ImportPreview>
-  importPlates(file: File, mapping: Record<string, string | null>): Promise<ImportResult>
-  platesExportUrl(): string
 
   violations(q: ViolationQuery): Promise<Page<Violation>>
   confirmViolation(id: number): Promise<Violation>
   rejectViolation(id: number, reason: string): Promise<Violation>
-  setViolationPlate(id: number, plate: string): Promise<Violation>
+  setViolationCategory(id: number, category: Category | null): Promise<Violation>
   evidenceUrl(id: number, lang: Lang): string
   violationsExportUrl(q: ViolationQuery, lang: Lang): string
   ylStats(q: { from: number; to: number }): Promise<YlStats>
 
   sessions(q: SessionQuery): Promise<SessionDTO[]>
   session(id: number): Promise<SessionDTO>
-  setSessionPlate(id: number, plate: string): Promise<SessionDTO>
+  /** Manual category (taxi, resident…) set by the operator; null clears it. */
+  setSessionCategory(id: number, category: Category | null): Promise<SessionDTO>
   closeSession(id: number): Promise<SessionDTO>
   receiptUrl(id: number, lang: Lang): string
   sessionsExportUrl(q: SessionQuery, lang: Lang): string

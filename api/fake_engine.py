@@ -13,26 +13,18 @@ from dataclasses import dataclass, field
 import cv2
 import numpy as np
 
-from engine.types import (BodyType, Colour, Frame, PlateRead, Track, TrackUpdate, VehicleAttrs, VehicleClass,
-                          Zone)
+from engine.types import BodyType, Colour, Frame, Track, TrackUpdate, VehicleAttrs, VehicleClass, Zone
 
 from .engine_adapter import BaseAdapter, CameraSpec, JobRun, SourceTest, offline_health
 
 log = logging.getLogger("fake_engine")
 
 W, H = 960, 540
-LETTERS = "ABCDEHKMOPTXY"
 PAINT = {  # BGR body paint per colour name
     "white": (235, 235, 235), "black": (30, 30, 32), "grey": (120, 120, 120), "silver": (190, 190, 195),
     "red": (40, 40, 190), "blue": (160, 80, 30), "green": (60, 130, 50), "yellow": (40, 200, 230),
     "brown": (40, 70, 110), "beige": (150, 190, 210), "orange": (30, 130, 240),
 }
-
-
-def random_plate(rng: random.Random) -> str:
-    n = rng.randint(100, 999)
-    letters = "".join(rng.choice(LETTERS) for _ in range(rng.choice((3, 3, 3, 2))))
-    return f"{n}{letters}{rng.randint(1, 20):02d}"
 
 
 def background(seed: int) -> np.ndarray:
@@ -64,8 +56,6 @@ def anchor_of(z: Zone) -> tuple[float, float]:
 @dataclass
 class Car:
     track_id: int
-    plate: str
-    plate_conf: float
     cls: VehicleClass
     body: BodyType
     colour: Colour
@@ -118,9 +108,8 @@ class CameraSim:
                            BodyType.minivan]) if cls == VehicleClass.car else BodyType.unknown
         colour = rng.choice([Colour.white, Colour.white, Colour.black, Colour.grey, Colour.silver, Colour.blue,
                              Colour.red, Colour.beige])
-        plate = random_plate(rng) if rng.random() > 0.1 else "NA"
         lane_y = rng.choice((330.0, 470.0))
-        car = Car(self.next_track, plate, round(rng.uniform(0.72, 0.97), 2) if plate != "NA" else 0.0, cls, body,
+        car = Car(self.next_track, cls, body,
                   colour, x=-80.0, y=lane_y, vx=rng.uniform(90, 150), first_ts=now)
         self.next_track += 1
         if free and rng.random() < 0.65:
@@ -189,26 +178,15 @@ class CameraSim:
             pxa, pya = (x1 + x2) // 2 - pw // 2, y2 - ph - 10
             cv2.rectangle(img, (pxa, pya), (pxa + pw, pya + ph), (245, 245, 245), -1)
             cv2.rectangle(img, (pxa, pya), (pxa + pw, pya + ph), (40, 40, 40), 1)
-            if c.plate != "NA" and pw >= 44:
-                cv2.putText(img, c.plate, (pxa + 2, pya + ph - 2), cv2.FONT_HERSHEY_PLAIN, pw / 95, (20, 20, 20), 1)
         cv2.putText(img, time.strftime("%d.%m.%Y %H:%M:%S", time.localtime(now)), (W - 240, 24),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
         self.image = img
         return img
 
-    def plate_crop(self, c: Car) -> np.ndarray | None:
-        x1, y1, x2, y2 = (int(v) for v in c.bbox())
-        pw, ph = max(30, (x2 - x1) // 3), max(9, (y2 - y1) // 7)
-        pxa, pya = (x1 + x2) // 2 - pw // 2, y2 - ph - 10
-        crop = self.image[max(0, pya - 2):max(0, pya + ph + 2), max(0, pxa - 2):max(0, pxa + pw + 2)]
-        return crop.copy() if crop.size else None
-
     def track_of(self, c: Car, now: float) -> Track:
-        plate = PlateRead(c.plate, c.plate_conf, c.plate != "NA", self.plate_crop(c) if c.plate != "NA" else None)
         return Track(camera_id=self.spec.id, track_id=c.track_id, bbox=c.bbox(), cls=c.cls, conf=0.9,
                      first_ts=c.first_ts, last_ts=now, speed_px_s=c.speed, stationary_since=c.stationary_since,
-                     plate=plate, attrs=VehicleAttrs(c.cls, c.body, c.colour),
-                     global_id=f"g-{c.plate}" if c.plate != "NA" else None)
+                     attrs=VehicleAttrs(c.cls, c.body, c.colour))
 
 
 class FakeEngine(BaseAdapter):
@@ -361,7 +339,7 @@ class FakeEngine(BaseAdapter):
         plan = []
         for i, z in enumerate(targets):
             a = 0.08 + 0.04 * i
-            plan.append((z, a, 0.8, random_plate(rng), rng.choice(list(PAINT))))
+            plan.append((z, a, 0.8, rng.choice(list(PAINT))))
         idx = processed = 0
         started = time.time()
         while not job.should_stop():
@@ -379,7 +357,7 @@ class FakeEngine(BaseAdapter):
             ts = job.t0 + video_t * job.speedup
             frac = video_t / duration if duration else 0.0
             tracks = []
-            for n, (z, a, b, plate, colour) in enumerate(plan):
+            for n, (z, a, b, colour) in enumerate(plan):
                 if not a <= frac <= b:
                     continue
                 cx, cy = anchor_of(z)
@@ -389,9 +367,8 @@ class FakeEngine(BaseAdapter):
                 since = job.t0 + a * duration * job.speedup
                 tracks.append(Track(camera_id=0, track_id=n + 1, bbox=(cx - bw / 2, cy - bh, cx + bw / 2, cy),
                                     cls=VehicleClass.car, conf=0.9, first_ts=since, last_ts=ts, speed_px_s=0.0,
-                                    stationary_since=since, plate=PlateRead(plate, 0.9, True),
-                                    attrs=VehicleAttrs(VehicleClass.car, BodyType.sedan, Colour(colour)),
-                                    global_id=f"g-{plate}"))
+                                    stationary_since=since,
+                                    attrs=VehicleAttrs(VehicleClass.car, BodyType.sedan, Colour(colour))))
             upd = TrackUpdate(Frame(0, ts, img, processed), tracks, [])
             job.on_update(upd)
             extra = job.overlay_extra(upd) if job.overlay_extra else None

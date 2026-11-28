@@ -4,12 +4,14 @@ import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import { useLive } from '../stores/live'
 import { useAsync } from '../lib/useAsync'
-import { groupDigits } from '../lib/format'
+import { formatTime, groupDigits } from '../lib/format'
+import { useWords } from '../lib/words'
 import StateBlock from '../components/StateBlock.vue'
 import Icon from '../components/Icon.vue'
 
 const live = useLive()
 const { t } = useI18n()
+const { en } = useWords()
 const h = useAsync(() => api.systemHealth())
 const logs = useAsync(() => api.systemLogs(200))
 const timer = window.setInterval(() => void h.run(), 5000)
@@ -64,13 +66,16 @@ function logTone(line: string): string {
           <h2>{{ t('nav.cameras') }}</h2>
           <div class="table-wrap">
             <table class="table num">
-              <thead><tr><th>{{ t('cameras.name') }}</th><th>{{ t('common.status') }}</th><th class="r">{{ t('health.fps') }}</th><th class="r">{{ t('health.latency') }}</th></tr></thead>
+              <thead><tr><th>{{ t('cameras.name') }}</th><th>{{ t('common.status') }}</th><th class="r">{{ t('health.fps') }}</th><th class="r">{{ t('health.latency') }}</th><th>{{ t('health.last_frame') }}</th><th class="r">{{ t('cameras.infer_size') }}</th><th>{{ t('cameras.source') }}</th></tr></thead>
               <tbody>
                 <tr v-for="c in h.data.value.cameras" :key="c.id">
                   <td><RouterLink :to="`/cameras/${c.id}`">{{ live.byId.get(c.id)?.name ?? `#${c.id}` }}</RouterLink></td>
                   <td><span class="chip" :class="tone(c.state)">{{ t(`health.${c.state}`) }}</span></td>
                   <td class="r">{{ c.state === 'online' ? c.fps.toFixed(1) : '—' }}</td>
                   <td class="r">{{ c.state === 'online' ? `${c.latency_ms} ${t('health.ms')}` : '—' }}</td>
+                  <td>{{ live.byId.get(c.id)?.health.last_frame_ts ? formatTime(live.byId.get(c.id)!.health.last_frame_ts, true) : '—' }}</td>
+                  <td class="r">{{ live.byId.get(c.id) ? `${live.byId.get(c.id)!.infer_size} px` : '—' }}</td>
+                  <td>{{ live.byId.get(c.id) ? en('source', live.byId.get(c.id)!.source_type) : '—' }}</td>
                 </tr>
               </tbody>
             </table>

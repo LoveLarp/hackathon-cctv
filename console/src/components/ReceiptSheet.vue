@@ -6,12 +6,12 @@ import { useAsync, errorText } from '../lib/useAsync'
 import { useLive } from '../stores/live'
 import { useSession } from '../stores/session'
 import { useToast } from '../stores/toast'
-import { formatClock, formatDateTime, formatKzt } from '../lib/format'
+import { formatDateTime, formatKzt } from '../lib/format'
 import { useWords } from '../lib/words'
-import { isValidPlate, normalizePlate } from '../lib/plate'
+import type { Category } from '../api/types'
 import SideSheet from './SideSheet.vue'
 import StateBlock from './StateBlock.vue'
-import PlateText from './PlateText.vue'
+import CarPhoto from './CarPhoto.vue'
 import Icon from './Icon.vue'
 
 const props = defineProps<{ sessionId: number }>()
@@ -20,7 +20,8 @@ const { t } = useI18n()
 const live = useLive()
 const s = useSession()
 const toast = useToast()
-const { describe, en } = useWords()
+const { describe, duration, en } = useWords()
+const categories: Category[] = ['taxi', 'route', 'municipal', 'emergency', 'subscriber', 'resident', 'disabled', 'staff']
 const q = useAsync(() => api.session(props.sessionId))
 const tariff = useAsync(() => api.tariff())
 const ses = computed(() => {
@@ -28,18 +29,14 @@ const ses = computed(() => {
   return fresh && !q.data.value?.exit_ts ? { ...q.data.value, ...fresh } : q.data.value
 })
 const cam = computed(() => (ses.value ? live.byId.get(ses.value.camera_id) : undefined))
-const editing = ref(false)
-const plate = ref('')
 const busy = ref(false)
-const plateErr = computed(() => (plate.value && !isValidPlate(normalizePlate(plate.value)) ? t('plate.invalid') : null))
 
-async function savePlate(): Promise<void> {
-  if (plateErr.value || !plate.value) return
+async function setCategory(ev: Event): Promise<void> {
+  const v = (ev.target as HTMLSelectElement).value as Category | ''
   busy.value = true
   try {
-    q.data.value = await api.setSessionPlate(props.sessionId, normalizePlate(plate.value))
-    editing.value = false
-    toast.push(t('plate.saved'), 'ok')
+    q.data.value = await api.setSessionCategory(props.sessionId, v || null)
+    toast.push(t('cat.saved'), 'ok')
     emit('changed')
   } catch (e) {
     toast.push(errorText(e), 'due')
@@ -79,27 +76,28 @@ async function closeNow(): Promise<void> {
           </figure>
         </div>
 
-        <div class="plate-row">
-          <PlateText :plate="ses.plate" size="l" />
-          <button v-if="s.canAct && !editing" class="btn btn-s" type="button" @click="editing = true; plate = ses.plate === 'NA' ? '' : ses.plate">
-            <Icon name="edit" :size="14" />{{ t('plate.edit') }}
-          </button>
+        <div class="who">
+          <CarPhoto :snapshot-id="ses.space_snapshot_id ?? ses.entry_snapshot_id" class="crop" />
+          <div>
+            <p class="desc">{{ describe(ses) }}</p>
+            <p class="small muted">{{ t('pk.space') }} <b>{{ ses.space_label }}</b> · {{ cam?.name }}</p>
+          </div>
         </div>
-        <p v-if="ses.plate === 'NA'" class="na-note small">{{ t('plate.na_review') }}</p>
-        <form v-if="editing" class="edit" @submit.prevent="savePlate">
-          <input v-model="plate" class="input plate-input" :placeholder="t('plate.placeholder')" :aria-invalid="!!plateErr" autofocus />
-          <button class="btn btn-primary btn-s" type="submit" :disabled="busy || !!plateErr || !plate">{{ t('common.save') }}</button>
-          <button class="btn btn-quiet btn-s" type="button" @click="editing = false">{{ t('common.cancel') }}</button>
-          <p v-if="plateErr" class="err-text">{{ plateErr }}</p>
-        </form>
-        <p class="desc">{{ describe(ses) }}</p>
 
         <dl class="lines num">
-          <div><dt>{{ t('pk.space') }}</dt><dd>{{ ses.space_label }} · {{ cam?.name }}</dd></div>
           <div><dt>{{ t('pk.entry') }}</dt><dd>{{ formatDateTime(ses.entry_ts) }}</dd></div>
-          <div><dt>{{ t('pk.exit') }}</dt><dd>{{ ses.exit_ts ? formatDateTime(ses.exit_ts) : '—' }}</dd></div>
-          <div><dt>{{ t('pk.duration') }}</dt><dd>{{ formatClock(ses.duration_s) }}</dd></div>
-          <div v-if="ses.category"><dt>{{ t('plates.category') }}</dt><dd>{{ en('category', ses.category) }}</dd></div>
+          <div><dt>{{ t('pk.exit') }}</dt><dd>{{ ses.exit_ts ? formatDateTime(ses.exit_ts) : t('pk.still_parked') }}</dd></div>
+          <div><dt>{{ t('pk.duration') }}</dt><dd>{{ duration(ses.duration_s) }}</dd></div>
+          <div>
+            <dt>{{ t('cat.label') }}</dt>
+            <dd>
+              <select v-if="s.canAct" class="select cat" :value="ses.category ?? ''" :disabled="busy" :aria-label="t('cat.label')" @change="setCategory">
+                <option value="">{{ t('cat.none') }}</option>
+                <option v-for="c in categories" :key="c" :value="c">{{ t(`enum.category.${c}`) }}</option>
+              </select>
+              <template v-else>{{ ses.category ? en('category', ses.category) : t('cat.none') }}</template>
+            </dd>
+          </div>
           <div><dt>{{ t('common.status') }}</dt><dd>{{ en('session', ses.state) }}</dd></div>
           <div class="total"><dt>{{ ses.exit_ts ? t('pk.amount') : t('pk.amount_so_far') }}</dt><dd>{{ formatKzt(ses.amount_kzt) }}</dd></div>
         </dl>
@@ -140,30 +138,25 @@ figure img,
   place-items: center;
   color: var(--muted);
 }
-.plate-row {
+.who {
   display: flex;
+  gap: 12px;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  margin-bottom: 12px;
 }
-.na-note {
-  margin-top: 6px;
-  color: var(--due);
+.crop {
+  width: 110px;
+  flex: none;
 }
-.edit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-}
-.plate-input {
-  width: 160px;
-  font-family: var(--font-plate);
-  text-transform: uppercase;
+.cat {
+  width: auto;
+  min-height: var(--control-h-s);
+  padding-top: 2px;
+  padding-bottom: 2px;
 }
 .desc {
-  margin: 8px 0 12px;
-  color: var(--ink-2);
+  font-size: var(--fs-l);
+  font-weight: 600;
 }
 .lines {
   margin: 0 0 10px;

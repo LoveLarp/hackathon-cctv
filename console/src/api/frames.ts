@@ -1,4 +1,4 @@
-// Canvas-drawn stand-ins for camera frames, car crops and plate crops. Mock only: nothing here
+// Canvas-drawn stand-ins for camera frames and car crops. Mock only: nothing here
 // ships when VITE_MOCK is off. Colours are written as hsl() because they are scene paint, not UI.
 import type { Colour, Pt, TrackDTO, VehicleClass, Zone } from './types'
 import { formatDate, formatTime } from '../lib/format'
@@ -229,7 +229,7 @@ export function paintVehicle(g: CanvasRenderingContext2D, bbox: TrackDTO['bbox']
     g.fillStyle = 'hsl(0 70% 38%)'
     g.fillRect(x1 + w * 0.04, y1 + h * 0.5, w * 0.16, h * 0.1)
     g.fillRect(x2 - w * 0.2, y1 + h * 0.5, w * 0.16, h * 0.1)
-    // Plate
+    // Number plate area (blank)
     g.fillStyle = 'hsl(40 10% 92%)'
     g.fillRect(x1 + w * 0.36, y1 + h * 0.66, w * 0.28, h * 0.1)
   }
@@ -315,38 +315,6 @@ export function carStill(key: string, cls: VehicleClass, colour: Colour): string
     g.fillStyle = 'hsl(30 5% 58%)'
     g.fillRect(0, 196, 320, 44)
     paintVehicle(g, [34, 20, 286, 214], cls, colour)
-  })
-}
-
-export function plateStill(plate: string): string {
-  return still(`p:${plate}`, 260, 64, (g) => {
-    g.fillStyle = 'hsl(220 5% 30%)'
-    g.fillRect(0, 0, 260, 64)
-    g.fillStyle = 'hsl(40 12% 92%)'
-    roundRect(g, 8, 8, 244, 48, 5)
-    g.fill()
-    g.strokeStyle = 'hsl(220 8% 12%)'
-    g.lineWidth = 2
-    g.stroke()
-    g.fillStyle = 'hsl(220 8% 12%)'
-    if (plate === 'NA') {
-      // Unreadable: motion-smeared glyph blocks.
-      for (let i = 0; i < 8; i++) {
-        g.globalAlpha = 0.25 + hash(i) * 0.35
-        g.fillRect(40 + i * 24, 18 + hash(i + 9) * 6, 18, 26)
-      }
-      g.globalAlpha = 1
-      return
-    }
-    g.font = '700 13px ui-sans-serif, sans-serif'
-    g.fillText('KZ', 16, 50)
-    g.font = '700 30px ui-monospace, "DejaVu Sans Mono", monospace'
-    const main = plate.length === 8 ? `${plate.slice(0, 3)} ${plate.slice(3, 6)}` : plate
-    g.fillText(main, 44, 43)
-    if (plate.length === 8) {
-      g.fillRect(200, 10, 2, 44)
-      g.fillText(plate.slice(6), 208, 43)
-    }
   })
 }
 

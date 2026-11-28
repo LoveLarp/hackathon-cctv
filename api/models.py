@@ -71,7 +71,7 @@ class SnapshotRow(SQLModel, table=True):
     ts: float = Field(index=True)
     reason: str = "manual"
     track_id: int | None = None
-    plate: str = Field(default="NA", index=True)
+    plate: str = Field(default="NA", index=True)     # unused: plates are not analysed (column kept)
     vehicle_cls: str = "car"
     body: str = "unknown"
     colour: str = "unknown"
@@ -80,18 +80,6 @@ class SnapshotRow(SQLModel, table=True):
     frame_path: str = ""
     car_path: str = ""
     plate_path: str = ""
-
-
-class Plate(SQLModel, table=True):
-    __tablename__ = "plates"
-    id: int | None = Field(default=None, primary_key=True)
-    plate: str = Field(index=True, unique=True)
-    owner: str = ""
-    category: str = "subscriber"
-    valid_from: str | None = None
-    valid_to: str | None = None
-    note: str = ""
-    updated_ts: float = Field(default_factory=_now)
 
 
 class AlertChannel(SQLModel, table=True):

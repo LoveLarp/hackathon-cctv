@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from './api'
-import { useSession, type ModuleView } from './stores/session'
+import { useSession } from './stores/session'
 import { useLive } from './stores/live'
 import { formatDate, formatTime } from './lib/format'
 import Icon from './components/Icon.vue'
@@ -24,12 +24,6 @@ const bare = computed(() => !!route.meta.bare)
 watch(() => s.loggedIn, (v) => (v ? void live.start() : live.stop()), { immediate: true })
 watch(() => route.fullPath, () => (navOpen.value = false))
 
-const modules: { key: ModuleView; label: string }[] = [
-  { key: 'yellow_line', label: 'module.yellow_line' },
-  { key: 'parking', label: 'module.parking' },
-  { key: 'both', label: 'module.both' },
-]
-
 interface NavItem { to: string; label: string; icon: string; count?: number; exact?: boolean }
 const nav = computed<{ title: string; items: NavItem[] }[]>(() => {
   const groups: { title: string; items: NavItem[] }[] = [
@@ -49,7 +43,6 @@ const nav = computed<{ title: string; items: NavItem[] }[]>(() => {
   ] })
   groups.push({ title: 'nav.g_records', items: [
     { to: '/history', label: 'nav.history', icon: 'history' },
-    { to: '/plates', label: 'nav.plates', icon: 'plates' },
   ] })
   const sys: NavItem[] = [
     { to: '/testing', label: 'nav.testing', icon: 'testing' },
@@ -76,11 +69,6 @@ function logout(): void {
       <button class="btn btn-quiet btn-icon only-narrow" type="button" :aria-label="t('shell.menu')" :aria-expanded="navOpen" @click="navOpen = !navOpen">
         <Icon name="menu" />
       </button>
-      <div class="seg modsw" role="group" :aria-label="t('shell.modules')">
-        <button v-for="m in modules" :key="m.key" type="button" :aria-pressed="s.moduleView === m.key" @click="s.moduleView = m.key">
-          {{ t(m.label) }}
-        </button>
-      </div>
       <span v-if="api.mocked" class="chip plain mockchip" :title="t('shell.mock_hint')">{{ t('shell.mock') }}</span>
       <span class="spacer" />
       <span class="clock num wide-only" :title="t('shell.tz')">{{ formatDate(clock) }} <b>{{ formatTime(clock, true) }}</b></span>
@@ -148,11 +136,6 @@ function logout(): void {
   padding: 0 16px 0 20px;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-}
-.modsw button {
-  min-height: 32px;
-  padding: 0 14px;
-  font-size: var(--fs-m);
 }
 .mockchip {
   color: var(--muted);
@@ -284,25 +267,8 @@ function logout(): void {
   }
 }
 @media (max-width: 560px) {
-  .top {
-    flex-wrap: wrap;
-    padding: 8px;
-    row-gap: 8px;
-  }
-  .modsw {
-    order: 10;
-    width: 100%;
-  }
-  .modsw button {
-    flex: 1;
-    padding: 0 6px;
-  }
   .mockchip {
     display: none;
-  }
-  .nav,
-  .nav-open .scrim {
-    top: 100px;
   }
 }
 </style>

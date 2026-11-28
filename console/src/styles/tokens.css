@@ -49,6 +49,9 @@
   --ok-soft: #e2efe6;
   --warn-soft: #f5e9d8;
   --due-soft: #f6e2df;
+  /* a paid parking session is normal business, not a problem: warm sand, never red */
+  --paid: #7a5a2b;
+  --paid-soft: #efe5d3;
 
   /* camera frames are dark in both themes */
   --frame-bg: #2a2b2d;
@@ -65,11 +68,8 @@
   --frame-ok-ink: #95d3aa;
   --frame-warn-ink: #f0b679;
   --frame-due-ink: #ff9a8d;
-
-  /* a physical KZ plate is white with black print in both themes */
-  --plate-bg: #fbfaf7;
-  --plate-ink: #1d1b17;
-  --plate-ink-2: #4a463f;
+  --frame-paid: #d8b47a;
+  --frame-paid-rgb: 216 180 122;
 
   --scrim: rgb(var(--shade-rgb) / 0.32);
 
@@ -136,6 +136,8 @@
   --ok-soft: #23362a;
   --warn-soft: #3b3022;
   --due-soft: #3e2727;
+  --paid: #d9b98a;
+  --paid-soft: #3a3226;
 
   --frame-bg: #141517;
   --scrim: rgb(0 0 0 / 0.45);

@@ -425,6 +425,10 @@ class CameraTracker:
         self._alias = {k: v for k, v in self._alias.items() if v not in gone}
         self._bt.tracks = [t for t in self._bt.tracks if int(t.tracker_id) not in bt_ids]
 
+    def active_tracks(self) -> list[Track]:
+        """Tracks currently alive (seen or briefly hidden), without advancing time."""
+        return [st.track for st in self._states.values() if getattr(st, "parent", None) is None]
+
     def crop_score(self, track_id: int) -> float:
         st = self._states.get(track_id)
         return st.best_crop_score if st else -1.0

@@ -24,8 +24,13 @@ const { t } = useI18n()
 </template>
 
 <style scoped>
+.lang {
+  flex: none;
+  white-space: nowrap;
+}
 .lang button {
   min-width: 42px;
+  white-space: nowrap;
   letter-spacing: 0.03em;
 }
 </style>

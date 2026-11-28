@@ -108,34 +108,17 @@ export const httpApi: Api = {
   photoUrl: (id, kind) => authUrl(`/api/snapshots/${id}/${kind}.jpg`),
   prune: (days) => post('/api/history/prune', { older_than_days: days }),
 
-  plates: (q) => get('/api/plates', q),
-  createPlate: (b) => post('/api/plates', b),
-  updatePlate: (id, b) => put(`/api/plates/${id}`, b),
-  deletePlate: (id) => del(`/api/plates/${id}`),
-  importPreview: (file) => {
-    const f = new FormData()
-    f.append('file', file)
-    return request('POST', '/api/plates/import/preview', undefined, f)
-  },
-  importPlates: (file, mapping) => {
-    const f = new FormData()
-    f.append('file', file)
-    f.append('mapping', JSON.stringify(mapping))
-    return request('POST', '/api/plates/import', undefined, f)
-  },
-  platesExportUrl: () => authUrl('/api/plates/export.csv'),
-
   violations: (q) => get('/api/yellow_line/violations', q as Query),
   confirmViolation: (id) => post(`/api/yellow_line/violations/${id}/confirm`),
   rejectViolation: (id, reason) => post(`/api/yellow_line/violations/${id}/reject`, { reason }),
-  setViolationPlate: (id, plate) => put(`/api/yellow_line/violations/${id}/plate`, { plate }),
+  setViolationCategory: (id, category) => put(`/api/yellow_line/violations/${id}/category`, { category }),
   evidenceUrl: (id, lang) => authUrl(`/api/yellow_line/violations/${id}/evidence.pdf`, { lang }),
   violationsExportUrl: (q, lang) => authUrl('/api/yellow_line/violations/export.csv', { ...(q as Query), lang }),
   ylStats: (q) => get('/api/yellow_line/stats', q),
 
   sessions: (q) => get('/api/parking/sessions', q as Query),
   session: (id) => get(`/api/parking/sessions/${id}`),
-  setSessionPlate: (id, plate) => put(`/api/parking/sessions/${id}/plate`, { plate }),
+  setSessionCategory: (id, category) => put(`/api/parking/sessions/${id}/category`, { category }),
   closeSession: (id) => post(`/api/parking/sessions/${id}/close`),
   receiptUrl: (id, lang) => authUrl(`/api/parking/sessions/${id}/receipt.pdf`, { lang }),
   sessionsExportUrl: (q, lang) => authUrl('/api/parking/sessions/export.csv', { ...(q as Query), lang }),

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 from sqlmodel import Session, select
 
-from engine.types import Zone
+from engine.types import Colour, Zone
 from mod_fixtures import FakeServices, make_track, make_update, square
 from modules.parking import create_module as pk_create
 from modules.parking.models import PKSession
@@ -30,55 +30,57 @@ def yl_rows(m):
         return list(ss.exec(select(YLViolation).order_by(YLViolation.id)).all())
 
 
-def park_and_drive_off(m, plate="111AAA02"):
+def park_and_drive_off(m):
     for t in range(0, 60):
-        m.on_update(make_update(1, T0 + t, [make_track(1, 1, BOX, ts=T0 + t, stationary_since=T0, plate=plate)]))
+        m.on_update(make_update(1, T0 + t, [make_track(1, 1, BOX, ts=T0 + t, stationary_since=T0)]))
     for k, t in enumerate(range(60, 66)):
         x = 100 + 60 * k
         bb = (x, 100 + 80 * k, x + 200, 250 + 80 * k)
-        m.on_update(make_update(1, T0 + t, [make_track(1, 1, bb, ts=T0 + t, plate=plate)]))
+        m.on_update(make_update(1, T0 + t, [make_track(1, 1, bb, ts=T0 + t)]))
     m.on_update(make_update(1, T0 + 66, [], ended=[make_track(1, 1, (900, 900, 1000, 1000), ts=T0 + 66)]))
 
 
 # ---------------------------------------------------------------- N1
 def test_other_car_does_not_inherit_a_departed_violation():
-    for gap, first in ((5, "NA"), (15, "222BBB02"), (25, "NA")):
+    """A (white) drives off; B (red) stops on the same spot after 5 / 15 / 25 s. B's look may only be
+    known after a few frames (the attribute model is slower than the tracker)."""
+    for gap, described_at_once in ((5, False), (15, True), (25, True)):
         s, m = yl_module()
         park_and_drive_off(m)
         tb = 66 + gap
         for t in range(tb, tb + 20):
-            p = first if t < tb + 5 else "222BBB02"
+            seen = described_at_once or t >= tb + 5
             m.on_update(make_update(1, T0 + t, [make_track(1, 2, (105, 102, 305, 252), ts=T0 + t,
-                                                           stationary_since=T0 + tb, plate=p)]))
+                                                           stationary_since=T0 + tb, colour=Colour.red,
+                                                           attrs=seen)]))
         (a,) = yl_rows(m)
-        assert a.plate == "111AAA02" and a.ended_ts is not None and a.ended_ts <= T0 + 66
+        assert a.colour == "white" and a.ended_ts is not None and a.ended_ts <= T0 + 66
         live = m.live_state(1)["items"]
         assert len(live) == 1 and live[0]["elapsed_s"] < 25 and live[0]["state"] == "counting"
 
 
-def test_id_churn_still_continues_violation_and_keeps_plate():
+def test_id_churn_still_continues_violation():
     s, m = yl_module()
     for t in range(0, 50):
         m.on_update(make_update(1, T0 + t, [make_track(1, 1, BOX, ts=T0 + t, stationary_since=T0)]))
     m.on_update(make_update(1, T0 + 50, [], ended=[make_track(1, 1, BOX, ts=T0 + 49)]))
     for t in range(51, 80):
         m.on_update(make_update(1, T0 + t, [make_track(1, 2, BOX, ts=T0 + t, stationary_since=T0 + 51,
-                                                       first_ts=T0 + 51, plate="123ABC03")]))
+                                                       first_ts=T0 + 51)]))
     (v,) = yl_rows(m)
-    assert v.ended_ts is None and v.plate == "123ABC03"      # one-char correction of the same car
+    assert v.ended_ts is None
 
 
-def test_adopted_then_contradicting_plate_splits_again():
+def test_adopted_then_different_look_splits_again():
     s, m = yl_module()
     for t in range(0, 50):
-        m.on_update(make_update(1, T0 + t, [make_track(1, 1, BOX, ts=T0 + t, stationary_since=T0, plate="111AAA02")]))
+        m.on_update(make_update(1, T0 + t, [make_track(1, 1, BOX, ts=T0 + t, stationary_since=T0)]))
     m.on_update(make_update(1, T0 + 50, [], ended=[make_track(1, 1, BOX, ts=T0 + 49)]))
     for t in range(51, 70):
-        p = "NA" if t < 55 else "222BBB02"
         m.on_update(make_update(1, T0 + t, [make_track(1, 2, BOX, ts=T0 + t, stationary_since=T0 + 51,
-                                                       first_ts=T0 + 51, plate=p)]))
+                                                       first_ts=T0 + 51, colour=Colour.red, attrs=t >= 55)]))
     (v,) = yl_rows(m)
-    assert v.plate == "111AAA02" and v.ended_ts is not None
+    assert v.ended_ts is not None
     assert m.live_state(1)["items"][0]["elapsed_s"] < 20
 
 
@@ -148,38 +150,38 @@ def pk_rows(m):
 PBOX = (50, 50, 250, 250)
 
 
-def pk_run(m, frames, plate_at):
+def pk_run(m, frames, look_at):
+    """Car 1 stands still; it is hidden (reported at its last box) for frames 20-24; `look_at(i)`
+    gives the colour it shows at frame i."""
     last = T0
     for i in range(frames):
         ts = T0 + i
         if 20 <= i < 25:
-            tr = make_track(3, 1, PBOX, ts=last, stationary_since=T0, plate="111AAA02", first_ts=T0)
+            tr = make_track(3, 1, PBOX, ts=last, stationary_since=T0, first_ts=T0)
         else:
             last = ts
-            p, c = plate_at(i)
-            tr = make_track(3, 1, PBOX, ts=ts, stationary_since=T0, plate=p, plate_conf=c, first_ts=T0)
+            tr = make_track(3, 1, PBOX, ts=ts, stationary_since=T0, colour=look_at(i), first_ts=T0)
         m.on_update(make_update(3, ts, [tr]))
 
 
-def test_single_misread_after_a_gap_does_not_split():
+def test_single_odd_frame_after_a_gap_does_not_split():
     for at in (25, 26, 1800):
         s, m = pk_module()
-        pk_run(m, 2000 if at == 1800 else 60,
-               lambda i, at=at: ("111ANA03", 0.65) if i == at else ("111AAA02", 0.9))
+        pk_run(m, 2000 if at == 1800 else 60, lambda i, at=at: Colour.red if i == at else Colour.white)
         assert len(pk_rows(m)) == 1
 
 
 def test_late_flip_long_after_the_gap_does_not_split():
     s, m = pk_module()
-    pk_run(m, 200, lambda i: ("222BBB02", 0.9) if i >= 100 else ("111AAA02", 0.9))
+    pk_run(m, 200, lambda i: Colour.red if i >= 100 else Colour.white)
     assert len(pk_rows(m)) == 1
 
 
 def test_real_swap_right_after_the_gap_still_splits():
     s, m = pk_module()
-    pk_run(m, 60, lambda i: ("222BBB02", 0.9) if i >= 25 else ("111AAA02", 0.9))
+    pk_run(m, 60, lambda i: Colour.red if i >= 25 else Colour.white)
     rows = pk_rows(m)
-    assert [r.plate for r in rows] == ["111AAA02", "222BBB02"] and rows[0].exit_ts == T0 + 19
+    assert [r.colour for r in rows] == ["white", "red"] and rows[0].exit_ts == T0 + 19
 
 
 def test_manual_close_ignores_reid_successor_born_still():

@@ -39,9 +39,9 @@ class StubModule:
                     sid = self.svc.snapshot(update, t, z, "zone_enter")
                     self.svc.emit(Event(type="zone_enter", camera_id=cid, ts=update.frame.ts, module=self.name,
                                         zone_id=z.id, track_id=t.track_id,
-                                        plate=t.plate.text if t.plate else "NA", attrs=t.attrs,
+                                        attrs=t.attrs,
                                         snapshot_ids=[sid]))
-                items.append({"zone_id": z.id, "track_id": t.track_id, "plate": t.plate.text if t.plate else "NA",
+                items.append({"zone_id": z.id, "track_id": t.track_id,
                               "elapsed_s": 3, "limit_s": 60, "state": "counting"})
         self.timers[cid] = items
 
@@ -53,8 +53,7 @@ class StubModule:
 
         @r.get("/ping")
         def ping():
-            return {"ok": True, "ticks": self.ticks, "category": self.svc.plate_category("123ABC02"),
-                    "mrp": self.svc.setting("mrp_kzt")}
+            return {"ok": True, "ticks": self.ticks, "mrp": self.svc.setting("mrp_kzt")}
 
         @r.post("/poke")
         def poke():

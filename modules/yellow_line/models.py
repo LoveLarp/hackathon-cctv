@@ -16,7 +16,7 @@ class YLViolation(SQLModel, table=True):
     track_id: int
     plate: str = Field(default="NA", index=True)
     plate_conf: float = 0.0
-    plate_manual: bool = False
+    plate_manual: bool = False          # unused (plates are not analysed); column kept, no migration
     vehicle_cls: str = "car"
     body: str = "unknown"
     colour: str = "unknown"
@@ -33,6 +33,7 @@ class YLViolation(SQLModel, table=True):
     fine_kzt: int = 0
     snapshot_ids_json: str = "[]"
     end_snapshot_id: int | None = None
+    category: str | None = None             # set by an operator: taxi, route, ...
 
     @property
     def snapshot_ids(self) -> list[int]:
@@ -42,10 +43,11 @@ class YLViolation(SQLModel, table=True):
         return {
             "id": self.id, "camera_id": self.camera_id, "zone_id": self.zone_id,
             "zone_kind": self.zone_kind, "zone_label": self.zone_label, "track_id": self.track_id,
-            "plate": self.plate, "plate_conf": round(self.plate_conf, 3), "cls": self.vehicle_cls,
+            "cls": self.vehicle_cls,
             "body": self.body, "colour": self.colour, "started_ts": self.started_ts,
             "flagged_ts": self.flagged_ts, "ended_ts": self.ended_ts,
             "duration_s": round(self.duration_s, 1), "status": self.status,
             "reject_reason": self.reject_reason, "repeat": self.repeat,
             "fine_mrp": self.fine_mrp, "fine_kzt": self.fine_kzt, "snapshot_ids": self.snapshot_ids,
+            "category": self.category,
         }

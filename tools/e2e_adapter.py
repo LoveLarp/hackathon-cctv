@@ -3,7 +3,7 @@
     /home/aibar/hackathon-cctv/.venv/bin/python tools/e2e_adapter.py [--video tools/samples/parking_lot_cctv.mp4]
         [--seconds 40] [--zones] [--out /tmp/e2e]
 
-Counts TrackUpdates, tracks, plates and descriptions per camera, prints health and worker stats,
+Counts TrackUpdates, tracks and descriptions per camera, prints health and worker stats,
 and saves one overlay frame + one snapshot set to --out.
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import cv2  # noqa: E402
 
 from api.engine_adapter import CameraSpec, RealEngine  # noqa: E402
-from engine.types import NA_PLATE, Zone  # noqa: E402
+from engine.types import Zone  # noqa: E402
 
 
 def main() -> None:
@@ -34,7 +34,7 @@ def main() -> None:
     out.mkdir(parents=True, exist_ok=True)
 
     counts = Counter()
-    plates, descs = Counter(), Counter()
+    descs = Counter()
     health_log = []
     last = {}
 
@@ -44,8 +44,6 @@ def main() -> None:
         counts["ended"] += len(upd.ended)
         last["upd"] = upd
         for t in upd.tracks:
-            if t.plate is not None and t.plate.text != NA_PLATE:
-                plates[t.plate.text] += 1
             if t.attrs is not None:
                 descs[f"{t.cls.value}/{t.attrs.body.value}/{t.attrs.colour.value}"] += 1
             if t.stationary_since is not None:
@@ -71,7 +69,6 @@ def main() -> None:
     print("health", eng.health(1))
     print("health transitions", health_log)
     print("stats", {k: v for k, v in eng.stats().items() if k in ("workers", "cpu_pct", "mem_mb", "detector", "cameras")})
-    print("plates", plates.most_common(8))
     print("descriptions", descs.most_common(8))
     if upd is not None:
         img = eng.draw_overlay(upd.frame.image, [], upd.tracks, upd.frame.ts, None)

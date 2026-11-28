@@ -2,8 +2,8 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useLive } from '../stores/live'
-import { formatClock, formatKzt, formatTime } from '../lib/format'
-import PlateText from './PlateText.vue'
+import { formatKzt, formatTime } from '../lib/format'
+import { useWords } from '../lib/words'
 
 // The paid spaces of one camera as a plain table: P-01, P-02, … with what stands there now.
 // A row opens the space panel (current car, its photo and earlier sessions).
@@ -11,6 +11,7 @@ const props = withDefaults(defineProps<{ cameraId: number; selected?: number | n
 const emit = defineEmits<{ select: [zoneId: number] }>()
 const live = useLive()
 const { t } = useI18n()
+const { describe, duration } = useWords()
 
 const rows = computed(() => {
   const open = new Map(live.camSessions(props.cameraId).filter((s) => s.space_zone_id).map((s) => [s.space_zone_id!, s]))
@@ -22,7 +23,7 @@ const rows = computed(() => {
 const occupied = computed(() => rows.value.filter((r) => r.s).length)
 function tone(r: { s?: { state: string; amount_kzt: number } }): string {
   if (!r.s) return 'free'
-  return r.s.state === 'billable' && r.s.amount_kzt > 0 ? 'due' : 'ok'
+  return r.s.state === 'billable' && r.s.amount_kzt > 0 ? 'paid' : 'ok'
 }
 </script>
 
@@ -41,7 +42,7 @@ function tone(r: { s?: { state: string; amount_kzt: number } }): string {
           <th>{{ t('pk.since') }}</th>
           <th class="r">{{ t('pk.duration') }}</th>
           <th class="r">{{ t('pk.amount') }}</th>
-          <th>{{ t('common.plate') }}</th>
+          <th>{{ t('common.vehicle') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -55,15 +56,15 @@ function tone(r: { s?: { state: string; amount_kzt: number } }): string {
           @keydown.enter="emit('select', r.zone.id)"
         >
           <td><b>{{ r.zone.label }}</b></td>
-          <td><span class="dot" :class="`d-${tone(r)}`" />{{ r.s ? t('pk.occupied') : t('pk.free') }}</td>
+          <td><span class="dot" :class="`d-${tone(r)}`" />{{ r.s ? t('pk.occupied') : t('pk.lg_free') }}</td>
           <template v-if="r.s">
             <td>{{ formatTime(r.s.entry_ts) }}</td>
-            <td class="r">{{ formatClock(r.s.duration_s) }}</td>
+            <td class="r">{{ duration(r.s.duration_s) }}</td>
             <td class="r">
-              <span v-if="r.s.state === 'grace'" class="muted">{{ t('pk.grace_short') }}</span>
+              <span v-if="r.s.state === 'grace'" class="muted">{{ t('enum.session.grace') }}</span>
               <b v-else>{{ formatKzt(r.s.amount_kzt) }}</b>
             </td>
-            <td><PlateText :plate="r.s.plate" size="s" /></td>
+            <td class="car">{{ describe(r.s) }}</td>
           </template>
           <template v-else>
             <td class="faint">—</td>
@@ -119,8 +120,11 @@ tbody tr:focus-visible {
 .d-ok {
   background: var(--ok);
 }
-.d-due {
-  background: var(--due);
+.d-paid {
+  background: var(--paid);
+}
+.car {
+  color: var(--ink-2);
 }
 .faint {
   color: var(--faint);

@@ -8,7 +8,8 @@ Lifecycle of one record: idle → in_zone → counting ⇄ paused → violation 
 - ended: the car moved for more than JITTER_S, or it left the zone / its track ended and no
   new track took its place within yl.reid_window_s (default 30 s). A new track that becomes
   stationary where the old box stood (IoU ≥ 0.5, or anchor within half a box height) continues
-  the old record: same start time, same violation, plate kept if the new read is NA. A short wobble (moving or stepping out of the polygon for ≤ JITTER_S) keeps
+  the old record: same start time, same violation (unless the new car clearly looks different:
+  colour / body from Track.attrs). A short wobble (moving or stepping out of the polygon for ≤ JITTER_S) keeps
   the record and its timer as they were.
 
 Events: zone_enter and stationary when a car first stops in the zone (cars driving through
@@ -26,9 +27,9 @@ from dataclasses import dataclass, replace
 from fastapi import APIRouter
 from sqlmodel import Session, select
 
-from engine.types import NA_PLATE, Event, Track, TrackUpdate, Zone
+from engine.types import Event, Track, TrackUpdate, Zone
 from modules.common.geometry import point_in_polygon
-from modules.common.plates import fuzzy_equal, is_known
+from modules.common import appearance as ap
 from modules.common.runtime import Settings, clock_scale, get_engine
 
 from . import rules
@@ -51,7 +52,8 @@ class _Rec:
     limit_s: float = 0.0
     violation_id: int | None = None
     start_snapshot: int | None = None
-    plate: str = NA_PLATE
+    sig: "ap.Sig | None" = None      # how the car looks (cls, body, colour), for identity checks
+    category: str | None = None        # set by an operator on the violation (taxi, ...)
     exempt: bool = False
     announced: bool = False
     bbox: tuple[float, float, float, float] = (0.0, 0.0, 0.0, 0.0)
@@ -62,7 +64,7 @@ class _Rec:
     adopted_from: "_Rec | None" = None  # the orphan this record took over (kept while identity is verified)
     adopted_ts: float = 0.0
 
-# how long after an adoption a contradicting plate read splits the continued record again
+# how long after an adoption a clearly different look splits the continued record again
 ADOPT_VERIFY_S = 20.0
 
 
@@ -80,7 +82,6 @@ class YellowLineModule:
         # yl.reid_window_s takes them over (tracker id churn), otherwise they end
         self._orphans: list[_Rec] = []
         self._live: dict[int, Track] = {}
-        self._cat_cache: dict[str, tuple[float, str | None]] = {}
         self._router: APIRouter | None = None
 
     # ------------------------------------------------------------------ protocol
@@ -102,10 +103,11 @@ class YellowLineModule:
     def live_state(self, camera_id: int | None) -> dict:
         with self._lock:
             items = [
-                {"camera_id": r.camera_id, "zone_id": r.zone_id, "track_id": r.track_id, "plate": r.plate,
+                {"camera_id": r.camera_id, "zone_id": r.zone_id, "track_id": r.track_id,
                  "elapsed_s": round(r.elapsed, 1), "limit_s": r.limit_s, "state": r.state}
                 for r in self._recs.values()
                 if r.state in ("counting", "paused", "violation") and not r.exempt
+                and not rules.category_exempt(r.zone_kind, r.category)
                 and (camera_id is None or r.camera_id == camera_id)
             ]
         out = {"items": items, "timers": items}
@@ -117,26 +119,27 @@ class YellowLineModule:
     def setting(self, key: str, default=None):
         return self.settings.get(key, default) if self.settings else default
 
-    def _category(self, plate: str) -> str | None:
-        if not is_known(plate):
-            return None
-        hit = self._cat_cache.get(plate)
-        mono = time.monotonic()
-        if hit and mono - hit[0] < 30:
-            return hit[1]
-        try:
-            cat = self.services.plate_category(plate)
-        except Exception:
-            cat = None
-        self._cat_cache[plate] = (mono, cat)
-        return cat
+    def set_category(self, vid: int, category: str | None) -> dict | None:
+        """Operator sets the violation's category (taxi, route, ...). Returns the DTO, None if unknown."""
+        with self._lock, Session(self.engine) as s:
+            v = s.get(YLViolation, vid)
+            if v is None:
+                return None
+            v.category = category or None
+            s.add(v)
+            s.commit()
+            s.refresh(v)
+            for rec in list(self._recs.values()) + self._orphans:
+                if rec.violation_id == vid:
+                    rec.category = v.category
+            return v.dto()
 
     def _emit(self, type_: str, update: TrackUpdate, zone: Zone, track: Track | None, rec: _Rec,
               data: dict | None = None, snaps: list[int] | None = None) -> None:
         try:
             self.services.emit(Event(
                 type=type_, camera_id=update.frame.camera_id, ts=update.frame.ts, module="yellow_line",
-                zone_id=zone.id, track_id=rec.track_id, plate=rec.plate,
+                zone_id=zone.id, track_id=rec.track_id,
                 attrs=track.attrs if track else None, data=data or {}, snapshot_ids=snaps or [],
             ))
         except Exception:
@@ -148,20 +151,9 @@ class YellowLineModule:
         except Exception:
             return None
 
-    def is_repeat(self, s: Session, plate: str, at_ts: float, exclude_id: int | None = None) -> bool:
-        if not is_known(plate):
-            return False
-        q = select(YLViolation.id).where(
-            YLViolation.plate == plate, YLViolation.status == "confirmed",
-            YLViolation.flagged_ts >= at_ts - rules.REPEAT_WINDOW_S, YLViolation.flagged_ts <= at_ts,
-        )
-        if exclude_id is not None:
-            q = q.where(YLViolation.id != exclude_id)
-        return s.exec(q.limit(1)).first() is not None
-
     def apply_fine(self, s: Session, v: YLViolation) -> None:
-        v.repeat = self.is_repeat(s, v.plate, v.flagged_ts, v.id)
-        v.fine_mrp, v.fine_kzt = rules.fine_for(v.repeat, int(self.setting("mrp_kzt", 4325)))
+        v.repeat = False        # repeat offences were detected by plate; without plates the base fine applies
+        v.fine_mrp, v.fine_kzt = rules.fine_for(False, int(self.setting("mrp_kzt", 4325)))
 
     # ------------------------------------------------------------------ frames
     def on_update(self, update: TrackUpdate) -> None:
@@ -231,9 +223,8 @@ class YellowLineModule:
                 self._finish(update, zone, None, rec, rec.last_in_ts)
 
     def _may_adopt(self, o: _Rec, rec: _Rec, t: Track, ts: float, churn: float) -> bool:
-        tp = t.plate.text if t.plate and t.plate.text else NA_PLATE
-        if is_known(o.plate) and is_known(tp) and not fuzzy_equal(o.plate, tp):
-            return False           # a known, different plate is a different car
+        if ap.differs(o.sig, ap.signature(t.attrs, t.cls)):
+            return False           # clearly another car (colour / body)
         if o.drove_off and t.track_id != o.track_id:
             # the car left: only tracker id churn (a track born still right after the old one was
             # lost) may continue it, never a car that parks there later
@@ -268,34 +259,32 @@ class YellowLineModule:
             return False
         self._orphans.remove(best)
         gap = max(0.0, ts - best.last_ts)
-        new_plate = rec.plate
         for f in ("entered_ts", "count_start", "elapsed", "violation_id", "start_snapshot", "announced",
-                  "state", "exempt"):
+                  "state", "exempt", "category"):
             setattr(rec, f, getattr(best, f))
         if not congested:
             rec.elapsed += gap
         rec.moving_since = None
         rec.adopted_from, rec.adopted_ts = best, ts
-        rec.plate = new_plate if is_known(new_plate) else best.plate
-        if rec.violation_id is not None and rec.plate != best.plate:
-            self._update_violation_plate(rec, t)
+        if not ap.is_known(rec.sig):
+            rec.sig = best.sig
         return True
 
     def _duplicate_of_flagged(self, rec: _Rec, t: Track) -> bool:
         """Another record of this zone already holds an open violation for the car standing here
         (a ghost / duplicate track of the same car): do not flag it a second time."""
-        tp = t.plate.text if t.plate and t.plate.text else NA_PLATE
+        sig = ap.signature(t.attrs, t.cls)
         for o in list(self._recs.values()) + self._orphans:
             if o is rec or o.violation_id is None or (o.camera_id, o.zone_id) != (rec.camera_id, rec.zone_id):
                 continue
-            if is_known(o.plate) and is_known(tp) and not fuzzy_equal(o.plate, tp):
+            if ap.differs(o.sig, sig):
                 continue
             if rules.same_spot(o.stop_bbox or o.bbox, tuple(t.bbox))[0] and not (o.drove_off and o.track_id != t.track_id):
                 return True
         return False
 
     def _unadopt(self, update: TrackUpdate, zone: Zone, rec: _Rec, ad: _Rec) -> None:
-        """The track that took `ad` over turned out to read a different plate: it is another car.
+        """The track that took `ad` over turned out to look like a different car (colour / body).
         Close the old record where it ended and let this one count from scratch."""
         self._finish(update, zone, None, ad, ad.last_in_ts)
         rec.adopted_from = None
@@ -303,7 +292,7 @@ class YellowLineModule:
         rec.count_start, rec.elapsed, rec.moving_since = None, 0.0, None
         rec.violation_id, rec.start_snapshot, rec.announced = None, None, False
         rec.state, rec.exempt, rec.stop_bbox = "in_zone", False, None
-        rec.plate = NA_PLATE
+        rec.category = None
 
     def _orphan_unseen_twin(self, rec: _Rec, t: Track, ts: float) -> None:
         """A new stationary track at the spot of a timed record that has no fresh member (its track
@@ -326,12 +315,12 @@ class YellowLineModule:
               congested: bool, limit: float, window: float = rules.REID_WINDOW_S,
               jitter: float = rules.JITTER_S) -> None:
         rec = self._recs.get(key)
-        plate = t.plate.text if t.plate and t.plate.text else NA_PLATE
+        sig = ap.signature(t.attrs, t.cls)
         if rec is None and t.last_ts != ts:
             return      # a track that is only reported as hidden never starts a record (ghost of a known car)
         if rec is None:
             rec = _Rec(camera_id=key[0], zone_id=zone.id, track_id=t.track_id, zone_kind=zone.kind,
-                       entered_ts=ts, last_ts=ts, last_in_ts=ts, plate=plate)
+                       entered_ts=ts, last_ts=ts, last_in_ts=ts, sig=sig if ap.is_known(sig) else None)
             self._recs[key] = rec
         visible = t.last_ts == ts
         if visible:
@@ -351,15 +340,13 @@ class YellowLineModule:
         if ad is not None:
             if ts - rec.adopted_ts > ADOPT_VERIFY_S * self._scale:
                 rec.adopted_from = None
-            elif is_known(plate) and is_known(ad.plate) and not fuzzy_equal(plate, ad.plate):
+            elif ap.differs(ad.sig, sig):
                 self._unadopt(update, zone, rec, ad)
-        if plate != rec.plate and (rec.plate == NA_PLATE or is_known(plate)):
-            rec.plate = plate
-            if rec.violation_id is not None:
-                self._update_violation_plate(rec, t)
+        if ap.is_known(sig) and not ap.is_known(rec.sig):
+            rec.sig = sig
 
         if rec.violation_id is None:
-            rec.exempt = rules.is_exempt(zone.kind, t.cls, self._category(rec.plate))
+            rec.exempt = rules.is_exempt(zone.kind, t.cls, rec.category)
             if rec.exempt:
                 rec.state, rec.count_start, rec.elapsed, rec.moving_since = "in_zone", None, 0.0, None
                 return
@@ -422,8 +409,7 @@ class YellowLineModule:
         with Session(self.engine) as s:
             v = YLViolation(
                 camera_id=rec.camera_id, zone_id=zone.id, zone_kind=zone.kind, zone_label=zone.label,
-                track_id=t.track_id, plate=rec.plate,
-                plate_conf=float(t.plate.conf) if t.plate and is_known(rec.plate) else 0.0,
+                track_id=t.track_id, category=rec.category,
                 vehicle_cls=t.cls.value, body=attrs.body.value if attrs else "unknown",
                 colour=attrs.colour.value if attrs else "unknown",
                 started_ts=rec.count_start if rec.count_start is not None else ts - rec.elapsed,
@@ -442,17 +428,6 @@ class YellowLineModule:
             "limit_s": rec.limit_s, "elapsed_s": round(rec.elapsed, 1), "repeat": dto["repeat"],
             "fine_mrp": dto["fine_mrp"], "fine_kzt": dto["fine_kzt"],
         }, snaps)
-
-    def _update_violation_plate(self, rec: _Rec, t: Track) -> None:
-        with Session(self.engine) as s:
-            v = s.get(YLViolation, rec.violation_id)
-            if v is None or v.plate_manual:
-                return
-            v.plate = rec.plate
-            v.plate_conf = float(t.plate.conf) if t.plate else 0.0
-            self.apply_fine(s, v)
-            s.add(v)
-            s.commit()
 
     def _close_violation(self, update: TrackUpdate, zone: Zone | None, t: Track | None, rec: _Rec,
                          end_at: float) -> None:

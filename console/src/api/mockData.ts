@@ -1,7 +1,7 @@
-// Demo world for the mock API: six cameras in Satpayev and Zhezkazgan (Ulytau region, plate
-// region code 20), their zones, and seeded plates, users and alert setup. Illustrative data only.
+// Demo world for the mock API: six cameras in Satpayev and Zhezkazgan (Ulytau region), their zones,
+// a pool of cars, users and alert setup. Illustrative data only.
 import type {
-  AlertChannel, AlertRule, BodyType, Camera, Colour, PlateEntry, Preset, Pt, Settings, Tariff, User,
+  AlertChannel, AlertRule, BodyType, Camera, Colour, Category, Preset, Pt, Settings, Tariff, User,
   VehicleClass, Zone,
 } from './types'
 import type { SceneKind } from './frames'
@@ -94,66 +94,47 @@ export function seedZones(): Zone[] {
 }
 
 export interface SeedCar {
-  plate: string
+  /** Internal id of the simulated car (never shown). */
+  key: string
   cls: VehicleClass
   body: BodyType
   colour: Colour
 }
 
-/** A pool of local-looking vehicles. Region 20 is Ulytau; a few visitors from 01 (Astana) and 02 (Almaty). */
+/** A pool of local-looking vehicles. */
 export const carPool: SeedCar[] = [
-  { plate: '123ABC02', cls: 'car', body: 'sedan', colour: 'white' },
-  { plate: '777KZA01', cls: 'car', body: 'suv', colour: 'black' },
-  { plate: '512HKM20', cls: 'car', body: 'crossover', colour: 'red' },
-  { plate: '318ABT20', cls: 'car', body: 'sedan', colour: 'silver' },
-  { plate: '909XZA20', cls: 'car', body: 'hatchback', colour: 'blue' },
-  { plate: '045HMA20', cls: 'car', body: 'sedan', colour: 'grey' },
-  { plate: '218KTP20', cls: 'car', body: 'minivan', colour: 'white' },
-  { plate: '630BEX20', cls: 'car', body: 'pickup', colour: 'green' },
-  { plate: '901AOK20', cls: 'car', body: 'suv', colour: 'white' },
-  { plate: '114MMX20', cls: 'car', body: 'sedan', colour: 'black' },
-  { plate: '387CXP20', cls: 'car', body: 'hatchback', colour: 'red' },
-  { plate: '552TTA20', cls: 'car', body: 'crossover', colour: 'beige' },
-  { plate: '760KEA03', cls: 'car', body: 'sedan', colour: 'blue' },
-  { plate: '208POM20', cls: 'truck', body: 'van', colour: 'white' },
-  { plate: '471BZT20', cls: 'car', body: 'sedan', colour: 'silver' },
-  { plate: '333TAX20', cls: 'car', body: 'sedan', colour: 'yellow' },
-  { plate: '688EHH20', cls: 'car', body: 'suv', colour: 'grey' },
-  { plate: '095KMA20', cls: 'car', body: 'hatchback', colour: 'orange' },
-  { plate: '842XCA20', cls: 'car', body: 'sedan', colour: 'brown' },
-  { plate: '256DPE20', cls: 'car', body: 'crossover', colour: 'white' },
-  { plate: '419ATK20', cls: 'car', body: 'minivan', colour: 'silver' },
-  { plate: '137OPA20', cls: 'car', body: 'sedan', colour: 'black' },
+  { key: '123ABC02', cls: 'car', body: 'sedan', colour: 'white' },
+  { key: '777KZA01', cls: 'car', body: 'suv', colour: 'black' },
+  { key: '512HKM20', cls: 'car', body: 'crossover', colour: 'red' },
+  { key: '318ABT20', cls: 'car', body: 'sedan', colour: 'silver' },
+  { key: '909XZA20', cls: 'car', body: 'hatchback', colour: 'blue' },
+  { key: '045HMA20', cls: 'car', body: 'sedan', colour: 'grey' },
+  { key: '218KTP20', cls: 'car', body: 'minivan', colour: 'white' },
+  { key: '630BEX20', cls: 'car', body: 'pickup', colour: 'green' },
+  { key: '901AOK20', cls: 'car', body: 'suv', colour: 'white' },
+  { key: '114MMX20', cls: 'car', body: 'sedan', colour: 'black' },
+  { key: '387CXP20', cls: 'car', body: 'hatchback', colour: 'red' },
+  { key: '552TTA20', cls: 'car', body: 'crossover', colour: 'beige' },
+  { key: '760KEA03', cls: 'car', body: 'sedan', colour: 'blue' },
+  { key: '208POM20', cls: 'truck', body: 'van', colour: 'white' },
+  { key: '471BZT20', cls: 'car', body: 'sedan', colour: 'silver' },
+  { key: '333TAX20', cls: 'car', body: 'sedan', colour: 'yellow' },
+  { key: '688EHH20', cls: 'car', body: 'suv', colour: 'grey' },
+  { key: '095KMA20', cls: 'car', body: 'hatchback', colour: 'orange' },
+  { key: '842XCA20', cls: 'car', body: 'sedan', colour: 'brown' },
+  { key: '256DPE20', cls: 'car', body: 'crossover', colour: 'white' },
+  { key: '419ATK20', cls: 'car', body: 'minivan', colour: 'silver' },
+  { key: '137OPA20', cls: 'car', body: 'sedan', colour: 'black' },
 ]
 
-export const bus: SeedCar = { plate: '045AKB20', cls: 'bus', body: 'unknown', colour: 'yellow' }
+export const bus: SeedCar = { key: '045AKB20', cls: 'bus', body: 'unknown', colour: 'yellow' }
 
-export function seedPlates(): PlateEntry[] {
-  let id = 0
-  const e = (plate: string, owner: string, category: PlateEntry['category'], valid_to: string | null = null, note = ''): PlateEntry => ({
-    id: ++id, plate, owner, category, valid_from: '2026-01-01', valid_to, note,
-  })
-  return [
-    e('333TAX20', 'ЖШС «Ұлытау Такси»', 'taxi', '2026-12-31'),
-    e('341TAX20', 'ЖШС «Ұлытау Такси»', 'taxi', '2026-12-31'),
-    e('517TAX20', 'ЖК Сейітов', 'taxi', '2027-03-31'),
-    e('045AKB20', 'Сәтпаев автобус паркі', 'route', null, '2-бағыт'),
-    e('046AKB20', 'Сәтпаев автобус паркі', 'route', null, '5-бағыт'),
-    e('112AKB20', 'Жезқазған қалалық автобус', 'route', null, '12-бағыт'),
-    e('001AKM20', 'Ұлытау облысы әкімдігі', 'municipal'),
-    e('014AKM20', 'Сәтпаев қаласы әкімдігі', 'municipal'),
-    e('103EMS20', 'Жедел жәрдем станциясы', 'emergency'),
-    e('101FIR20', 'ТЖД өрт бөлімі', 'emergency'),
-    e('318ABT20', 'Ахметова Г.', 'subscriber', '2026-12-31', 'айлық абонемент'),
-    e('901AOK20', 'Нұрланов Е.', 'subscriber', '2027-01-31'),
-    e('552TTA20', 'Ермекова А.', 'resident', '2027-06-30', 'Сәтпаев даңғ. 96 тұрғыны'),
-    e('688EHH20', 'Исабеков Д.', 'resident', '2027-06-30'),
-    e('419ATK20', 'Омарова С.', 'disabled', null, 'I топ'),
-    e('256DPE20', 'Сәтпаев әкімдігі қызметкері', 'staff'),
-    e('137OPA20', 'Сәтпаев әкімдігі қызметкері', 'staff'),
-    e('842XCA20', '—', 'blacklist', null, '3 төленбеген сессия'),
-    e('666KZX02', '—', 'blacklist', null, 'ұрланған көлік ретінде іздеуде'),
-  ]
+/** Categories an operator has already set by hand on some cars (taxi is exempt on 1.17, residents get a discount). */
+export function seedCategories(): Map<string, Category> {
+  return new Map<string, Category>([
+    ['333TAX20', 'taxi'], ['318ABT20', 'subscriber'], ['901AOK20', 'subscriber'], ['552TTA20', 'resident'],
+    ['688EHH20', 'resident'], ['419ATK20', 'disabled'], ['256DPE20', 'staff'], ['137OPA20', 'staff'],
+  ])
 }
 
 export function seedUsers(): User[] {
@@ -193,7 +174,6 @@ export function seedRules(): AlertRule[] {
   return [
     { id: 1, event_type: 'violation_candidate', camera_ids: null, module: 'yellow_line', channel_ids: [1], params: {} },
     { id: 2, event_type: 'lot_almost_full', camera_ids: [4], module: 'parking', channel_ids: [1, 3], params: { threshold_pct: 90 } },
-    { id: 3, event_type: 'plate_blacklisted', camera_ids: null, module: 'parking', channel_ids: [1], params: {} },
     { id: 4, event_type: 'camera_offline', camera_ids: null, module: null, channel_ids: [1, 2], params: {} },
   ]
 }

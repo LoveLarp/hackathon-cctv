@@ -13,7 +13,6 @@ class Services(Protocol):
     def emit(self, event: Event) -> None: ...                      # → DB + WS + alerts
     def snapshot(self, update: TrackUpdate, track: Track | None,
                  zone: Zone | None, reason: str) -> int: ...        # saves full frame + crops, returns snapshot id
-    def plate_category(self, plate: str) -> str | None: ...         # from plate DB, e.g. "taxi", "subscriber"
     def setting(self, key: str, default=None): ...
     def zones(self, camera_id: int) -> list[Zone]: ...
     def now(self) -> float: ...                                     # wall clock, or scaled clock in testing mode

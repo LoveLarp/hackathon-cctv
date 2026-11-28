@@ -38,7 +38,6 @@ def test_roles(api):
     # viewer reads, cannot write
     assert viewer.get("/api/cameras").status_code == 200
     assert viewer.post("/api/cameras", json=CAMERA).status_code == 403
-    assert viewer.post("/api/plates", json={"plate": "123ABC02", "category": "taxi"}).status_code == 403
     # operator writes cameras but cannot manage users, keys or settings
     assert op.post("/api/cameras", json=CAMERA).status_code == 201
     assert op.get("/api/users").status_code == 403

@@ -104,14 +104,11 @@ export interface TrackDTO {
   track_id: number
   bbox: [number, number, number, number]
   cls: VehicleClass
-  plate: string
-  plate_conf: number
   body: BodyType
   colour: Colour
   speed: number
   stationary_s: number
   zone_ids: number[]
-  global_id: string | null
 }
 
 export interface LiveCamera {
@@ -130,7 +127,6 @@ export type TimerState = 'counting' | 'paused' | 'violation'
 export interface YlTimer {
   zone_id: number
   track_id: number
-  plate: string
   elapsed_s: number
   limit_s: number
   state: TimerState
@@ -146,7 +142,6 @@ export interface Snapshot {
   ts: number
   reason: SnapshotReason
   track_id: number | null
-  plate: string
   cls: VehicleClass
   body: BodyType
   colour: Colour
@@ -154,14 +149,12 @@ export interface Snapshot {
   module: ModuleName | 'core'
   frame_url: string
   car_url: string
-  plate_url: string
 }
 
 export interface HistoryQuery {
   camera_id?: number
   from?: number
   to?: number
-  plate?: string
   colour?: string
   body?: string
   zone_id?: number
@@ -181,31 +174,10 @@ export interface TimelineBucket {
   count: number
 }
 
-export type PlateCategory =
+/** Manual tag an operator puts on a parking session; it changes the tariff (category_rules). */
+export type Category =
   | 'taxi' | 'route' | 'municipal' | 'emergency'
-  | 'subscriber' | 'resident' | 'disabled' | 'staff' | 'blacklist'
-
-export interface PlateEntry {
-  id: number
-  plate: string
-  owner: string
-  category: PlateCategory
-  valid_from: string | null
-  valid_to: string | null
-  note: string
-}
-
-export interface ImportPreview {
-  columns: string[]
-  sample_rows: string[][]
-  suggested_mapping: Record<string, string | null>
-}
-
-export interface ImportResult {
-  inserted: number
-  updated: number
-  errors: { row: number; message: string }[]
-}
+  | 'subscriber' | 'resident' | 'disabled' | 'staff'
 
 export type ViolationStatus = 'pending' | 'confirmed' | 'rejected'
 export type YellowKind = 'yellow_1_4' | 'yellow_1_10' | 'yellow_1_17'
@@ -217,8 +189,6 @@ export interface Violation {
   zone_kind: YellowKind
   zone_label: string
   track_id: number
-  plate: string
-  plate_conf: number
   cls: VehicleClass
   body: BodyType
   colour: Colour
@@ -228,7 +198,8 @@ export interface Violation {
   duration_s: number
   status: ViolationStatus
   reject_reason: string | null
-  repeat: boolean
+  /** Manual exemption tag (taxi, route…); null when none. */
+  category?: Category | null
   fine_mrp: number
   fine_kzt: number
   snapshot_ids: number[]
@@ -239,7 +210,6 @@ export interface ViolationQuery {
   camera_id?: number
   from?: number
   to?: number
-  plate?: string
 }
 
 export interface YlStats {
@@ -253,8 +223,6 @@ export interface YlStats {
 export type SessionState = 'grace' | 'billable' | 'closed'
 export interface SessionDTO {
   id: number
-  plate: string
-  plate_conf: number
   cls: VehicleClass
   body: BodyType
   colour: Colour
@@ -265,11 +233,10 @@ export interface SessionDTO {
   exit_ts: number | null
   duration_s: number
   state: SessionState
-  category: PlateCategory | null
+  category: Category | null
   amount_kzt: number
   entry_snapshot_id: number | null
   exit_snapshot_id: number | null
-  global_id: string | null
   /** The photo taken at the space with the occupying car: its `car` crop is the car standing there. */
   space_snapshot_id?: number | null
   track_id?: number | null
@@ -280,7 +247,6 @@ export interface SessionQuery {
   state?: SessionState
   from?: number
   to?: number
-  plate?: string
   camera_id?: number
   space_zone_id?: number
   limit?: number
@@ -333,7 +299,6 @@ export interface TestEvent {
   module: string
   zone_id: number | null
   track_id: number | null
-  plate: string
   cls?: VehicleClass
   body?: BodyType
   colour?: Colour
@@ -349,7 +314,7 @@ export interface AlertChannel {
 }
 
 export type AlertEventType =
-  | 'violation_candidate' | 'lot_almost_full' | 'plate_blacklisted' | 'camera_offline'
+  | 'violation_candidate' | 'lot_almost_full' | 'camera_offline'
 export interface AlertRule {
   id: number
   event_type: AlertEventType
@@ -402,7 +367,6 @@ export interface EventDTO {
   module: string
   zone_id: number | null
   track_id: number | null
-  plate: string
   cls?: VehicleClass
   body?: BodyType
   colour?: Colour

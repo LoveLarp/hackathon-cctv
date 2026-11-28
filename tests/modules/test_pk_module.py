@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from sqlmodel import Session, select
 
-from engine.types import Zone
+from engine.types import Colour, Zone
 from mod_fixtures import FakeServices, make_track, make_update, square
 from modules.parking import create_module
 from modules.parking.models import PKSession
@@ -49,13 +49,12 @@ def sessions(m) -> list[PKSession]:
         return list(s.exec(select(PKSession).order_by(PKSession.id)).all())
 
 
-def cross(m, ts, inbound=True, plate="123ABC02", global_id=None, track_id=7, plate_conf=0.9):
+def cross(m, ts, inbound=True, track_id=7, **kw):
     """Two frames of a car on the gate camera crossing the line y=500."""
     y_a, y_b = (400, 600) if inbound else (600, 400)
     for i, y in enumerate((y_a, y_b)):
         m.on_update(make_update(GATE_CAM, ts + i, [make_track(
-            camera_id=GATE_CAM, track_id=track_id, ts=ts + i, bbox=(450, y - 80, 550, y),
-            plate=plate, global_id=global_id, plate_conf=plate_conf)]))
+            camera_id=GATE_CAM, track_id=track_id, ts=ts + i, bbox=(450, y - 80, 550, y), **kw)]))
 
 
 # ---------------------------------------------------------------- occupancy hysteresis
@@ -67,7 +66,7 @@ def test_space_needs_ten_seconds_still(services):
     park(m, 10, 11, still_since=0)                 # 10 s
     [s] = sessions(m)
     assert s.space_zone_id == 30 and s.entry_ts == 0 and s.exit_ts is None
-    assert s.plate == "123ABC02" and s.vehicle_cls == "car" and s.colour == "white"
+    assert s.vehicle_cls == "car" and s.colour == "white"
     assert services.types("parking")[:2] == ["space_occupied", "session_open"]
     assert services.reasons() == ["space_occupied"]
     assert s.entry_snapshot_id == 1
@@ -119,116 +118,160 @@ def test_two_spaces_one_car_each(services):
         m.on_update(make_update(SPACE_CAM, ts, [
             make_track(camera_id=SPACE_CAM, track_id=1, ts=ts, bbox=PARKED, stationary_since=0.0),
             make_track(camera_id=SPACE_CAM, track_id=2, ts=ts, bbox=(450, 50, 650, 250), stationary_since=0.0,
-                       plate="456DEF02"),
+                       colour=Colour.red),
         ]))
     assert sorted(s.space_zone_id for s in sessions(m)) == [30, 31]
 
 
-# ---------------------------------------------------------------- plates and categories
+# ---------------------------------------------------------------- manual category
 
-def test_plate_improves_later(services):
-    services.categories["321XYZ05"] = "resident"
-    m = make_module(services)
-    park(m, 0, 15, plate="NA")
-    assert sessions(m)[0].plate == "NA" and sessions(m)[0].category is None
-    park(m, 15, 20, still_since=0, plate="321XYZ05", plate_conf=0.7)
-    s = sessions(m)[0]
-    assert s.plate == "321XYZ05" and s.category == "resident" and s.plate_conf == pytest.approx(0.7)
-
-
-def test_category_from_plate_db(services):
-    services.categories["123ABC02"] = "subscriber"
+def test_session_has_no_category_until_an_operator_sets_one(services):
     m = make_module(services)
     park(m, 0, 12)
-    assert sessions(m)[0].category == "subscriber"
+    assert sessions(m)[0].category is None and "plate" not in m.live_state(None)["items"][0]
 
 
-def test_blacklisted_plate_alert(services):
-    services.categories["666BAD02"] = "blacklist"
+def test_set_category_changes_the_tariff_multiplier(services):
     m = make_module(services)
-    park(m, 0, 12, plate="666BAD02")
-    ev = [e for e in services.events if e.type == "plate_blacklisted"]
-    assert len(ev) == 1 and ev[0].plate == "666BAD02" and ev[0].module == "parking"
+    park(m, T0, T0 + 20)
+    [s] = sessions(m)
+    services.clock = T0 + 3600
+    assert m.dto(s, services.clock)["amount_kzt"] == 200
+    m.set_category(s.id, "subscriber")                      # multiplier 0 = free
+    assert m.dto(sessions(m)[0], services.clock)["amount_kzt"] == 0
+    m.set_category(s.id, None)
+    assert sessions(m)[0].category is None and m.dto(sessions(m)[0], services.clock)["amount_kzt"] == 200
+    assert m.set_category(999, "taxi") is None
 
 
-# ---------------------------------------------------------------- gates and cross-camera merge
+# ---------------------------------------------------------------- gates (no plates: time + appearance)
 
-def test_gate_space_merge_by_global_id(services):
+def test_gate_pre_session_merges_into_the_next_space_session(services):
     m = make_module(services)
-    cross(m, T0, plate="123ABC02", global_id="g-1")
+    cross(m, T0)
     assert services.reasons() == ["gate_in"]
-    # the space camera cannot read the plate, but the linker gave the same global id
-    park(m, T0 + 120, T0 + 135, plate="NA", global_id="g-1")
+    park(m, T0 + 120, T0 + 135)
     [s] = sessions(m)
     assert s.entry_ts == T0 + 1 and s.gate_in_ts == T0 + 1   # second frame is the crossing
-    assert s.plate == "123ABC02" and s.global_id == "g-1"
     assert s.entry_snapshot_id == 1 and s.space_snapshot_id == 2
     open_ev = [e for e in services.events if e.type == "session_open"][0]
-    assert open_ev.data["via_gate"] is True
+    assert open_ev.data["via_gate"] is True and m._pre == []
 
 
-def test_gate_space_merge_by_fuzzy_plate(services):
+def test_gate_pre_sessions_are_taken_first_in_first_out(services):
     m = make_module(services)
-    cross(m, T0, plate="123ABC02")
-    park(m, T0 + 60, T0 + 75, plate="123A8C02")           # one OCR error
-    [s] = sessions(m)
-    assert s.gate_in_ts == T0 + 1 and s.entry_ts == T0 + 1
+    cross(m, T0, track_id=7)
+    cross(m, T0 + 30, track_id=8)
+    park(m, T0 + 100, T0 + 115, bbox=PARKED)                                  # space A-01
+    park(m, T0 + 120, T0 + 135, bbox=(450, 50, 650, 250), track_id=2)         # space A-02
+    by_space = {s.space_zone_id: s for s in sessions(m)}
+    assert by_space[30].gate_in_ts == T0 + 1 and by_space[31].gate_in_ts == T0 + 31
 
 
-def test_no_merge_when_plates_differ_by_two(services):
+def test_gate_pre_session_of_a_clearly_different_car_is_skipped(services):
     m = make_module(services)
-    cross(m, T0, plate="123ABC02")
-    park(m, T0 + 60, T0 + 75, plate="123A8D02")
+    cross(m, T0, colour=Colour.red)                   # a red car came in ...
+    park(m, T0 + 60, T0 + 75)                         # ... a white one parks: not the same car
     [s] = sessions(m)
-    assert s.gate_in_ts is None and s.entry_ts == T0 + 60
+    assert s.gate_in_ts is None and s.entry_ts == T0 + 60 and len(m._pre) == 1
+
+
+def test_gate_pre_session_with_unknown_look_still_merges(services):
+    m = make_module(services)
+    cross(m, T0, attrs=False)
+    park(m, T0 + 60, T0 + 75)
+    assert sessions(m)[0].gate_in_ts == T0 + 1
 
 
 def test_no_merge_after_ten_minutes(services):
     m = make_module(services)
-    cross(m, T0, plate="123ABC02")
-    park(m, T0 + 700, T0 + 715, plate="123ABC02")
+    cross(m, T0)
+    park(m, T0 + 700, T0 + 715)
     assert sessions(m)[0].gate_in_ts is None
 
 
-def test_gate_out_closes_open_session(services):
+def test_gate_out_closes_open_session_whose_car_is_gone(services):
     m = make_module(services)
-    park(m, T0, T0 + 20, plate="123ABC02")
-    cross(m, T0 + 3600, inbound=False, plate="123ABC02")
+    park(m, T0, T0 + 20)
+    cross(m, T0 + 3600, inbound=False)
     [s] = sessions(m)
     assert s.exit_ts == T0 + 3601 and s.closed_by == "gate" and s.amount_kzt == 204
     assert services.reasons()[-1] == "gate_out"
     gate_ev = [e for e in services.events if e.type == "gate_cross"][-1]
     assert gate_ev.data["direction"] == "out" and gate_ev.data["session_id"] == s.id
+    assert not m._spaces[(SPACE_CAM, 30)].occupied      # the space is free again
+
+
+def test_gate_out_does_not_close_a_car_that_is_still_in_its_space(services):
+    m = make_module(services)
+    park(m, T0, T0 + 20)
+    m.on_update(make_update(SPACE_CAM, T0 + 20, [make_track(camera_id=SPACE_CAM, ts=T0 + 20, bbox=PARKED,
+                                                            stationary_since=T0)]))
+    cross(m, T0 + 21, inbound=False)                  # somebody else drives out
+    assert sessions(m)[0].exit_ts is None
+    assert [e for e in services.events if e.type == "gate_cross"][-1].data.get("session_id") is None
+
+
+def test_gate_out_takes_the_session_that_lost_its_car_most_recently(services):
+    m = make_module(services)
+    for ts in range(int(T0), int(T0 + 30)):           # two cars park
+        m.on_update(make_update(SPACE_CAM, float(ts), [
+            make_track(camera_id=SPACE_CAM, track_id=1, ts=ts, bbox=PARKED, stationary_since=T0),
+            make_track(camera_id=SPACE_CAM, track_id=2, ts=ts, bbox=(450, 50, 650, 250), stationary_since=T0)]))
+    for ts in range(int(T0 + 30), int(T0 + 60)):      # car 1 leaves first, car 2 30 s later
+        m.on_update(make_update(SPACE_CAM, float(ts), [
+            make_track(camera_id=SPACE_CAM, track_id=2, ts=ts, bbox=(450, 50, 650, 250), stationary_since=T0)]))
+    empty(m, T0 + 60, T0 + 80)
+    by_space = {s.space_zone_id: s for s in sessions(m)}
+    assert all(s.closed_by == "space" for s in by_space.values())
+    cross(m, T0 + 90, inbound=False)
+    by_space = {s.space_zone_id: s for s in sessions(m)}
+    assert by_space[31].closed_by == "gate" and by_space[30].closed_by == "space"
+
+
+def test_gate_out_skips_a_session_of_a_clearly_different_car(services):
+    m = make_module(services)
+    park(m, T0, T0 + 20, colour=Colour.red)
+    cross(m, T0 + 100, inbound=False, colour=Colour.blue)
+    assert sessions(m)[0].exit_ts is None
 
 
 def test_gate_out_extends_session_closed_by_space(services):
     m = make_module(services)
-    park(m, T0, T0 + 1800, step=5, plate="123ABC02")
+    park(m, T0, T0 + 1800, step=5)
     empty(m, T0 + 1800, T0 + 1815)
     assert sessions(m)[0].closed_by == "space"
-    cross(m, T0 + 1900, inbound=False, plate="123ABC02")
+    cross(m, T0 + 1900, inbound=False)
     s = sessions(m)[0]
     assert s.closed_by == "gate" and s.exit_ts == T0 + 1901
 
 
+def test_gate_out_ignores_a_space_freed_long_ago(services):
+    m = make_module(services)
+    park(m, T0, T0 + 20)
+    empty(m, T0 + 20, T0 + 31)
+    cross(m, T0 + 3000, inbound=False)
+    assert sessions(m)[0].closed_by == "space"
+
+
 def test_gate_direction_filter(services):
     m = make_module(services, gate_params={"direction": "in", "in_side": "right"})
-    park(m, T0, T0 + 20, plate="123ABC02")
-    cross(m, T0 + 100, inbound=False, plate="123ABC02")
+    park(m, T0, T0 + 20)
+    cross(m, T0 + 100, inbound=False)
     assert sessions(m)[0].exit_ts is None
     assert "gate_cross" not in services.types()
 
 
 def test_gate_in_side_left(services):
     m = make_module(services, gate_params={"direction": "both", "in_side": "left"})
-    cross(m, T0, inbound=False, plate="123ABC02")          # moving up = towards the left side
+    cross(m, T0, inbound=False)          # moving up = towards the left side
     ev = [e for e in services.events if e.type == "gate_cross"][0]
     assert ev.data["direction"] == "in"
 
 
 def test_presessions_expire_on_tick(services):
     m = make_module(services)
-    cross(m, T0, plate="123ABC02")
+    cross(m, T0)
     assert len(m._pre) == 1
     m.on_tick(T0 + 601 + 1)
     assert m._pre == []

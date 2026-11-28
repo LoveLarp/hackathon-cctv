@@ -48,7 +48,7 @@ def test_rule_matching():
 
 
 def test_captions_localised():
-    ev = {"type": "violation_candidate", "camera_id": 1, "ts": 1795600000, "plate": "123ABC02", "cls": "car",
+    ev = {"type": "violation_candidate", "camera_id": 1, "ts": 1795600000, "cls": "car",
           "body": "sedan", "colour": "white", "data": {"zone_kind": "yellow_1_10", "duration_s": 330, "fine_kzt": 21625}}
     kk = caption(ev, translator("kk"), "Абай көш.", "А-1")
     ru = caption(ev, translator("ru"), "Абай көш.", "А-1")
@@ -141,7 +141,7 @@ def test_channel_crud_masks_secrets(api):
     assert api.post("/api/alert-rules", json={"event_type": "nope", "channel_ids": []}).status_code == 422
 
 
-def test_lot_almost_full_and_blacklist(api, hook):
+def test_lot_almost_full(api, hook):
     url, received = hook
     cid = api.post("/api/alert-channels", json={"type": "webhook", "name": "w", "config": {"url": url}}).json()["id"]
     cam = add_camera(api, modules=["parking"], enabled=False)
@@ -150,20 +150,16 @@ def test_lot_almost_full_and_blacklist(api, hook):
     zones = api.put(f"/api/cameras/{cam['id']}/zones", json=spaces).json()
     api.post("/api/alert-rules", json={"event_type": "lot_almost_full", "module": "parking", "channel_ids": [cid],
                                        "params": {"threshold_pct": 75}})
-    api.post("/api/alert-rules", json={"event_type": "plate_blacklisted", "channel_ids": [cid], "params": {}})
-    api.post("/api/plates", json={"plate": "666BAD06", "category": "blacklist"})
     svc = api.ctx.runtime.services["parking"]
     now = time.time()
     for z in zones[:3]:
-        svc.emit(Event(type="space_occupied", camera_id=cam["id"], ts=now, module="parking", zone_id=z["id"],
-                       plate="666BAD06" if z is zones[0] else "NA"))
+        svc.emit(Event(type="space_occupied", camera_id=cam["id"], ts=now, module="parking", zone_id=z["id"]))
     assert wait_for(lambda: any(p["type"] == "lot_almost_full" for p in received), 10)
     full = [p for p in received if p["type"] == "lot_almost_full"][0]
     assert full["data"]["occupied"] == 3 and full["data"]["total"] == 4
-    assert wait_for(lambda: any(p["type"] == "plate_blacklisted" for p in received), 10)
     # latched: a 4th car does not alert again
     svc.emit(Event(type="space_occupied", camera_id=cam["id"], ts=now, module="parking", zone_id=zones[3]["id"]))
     time.sleep(0.5)
     assert sum(p["type"] == "lot_almost_full" for p in received) == 1
     types = [e["type"] for e in api.get("/api/events", params={"limit": 50}).json()["items"]]
-    assert "plate_blacklisted" in types and "lot_almost_full" in types
+    assert "lot_almost_full" in types

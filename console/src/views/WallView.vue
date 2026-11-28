@@ -4,13 +4,10 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLive } from '../stores/live'
 import { useSession } from '../stores/session'
-import { formatKzt } from '../lib/format'
 import LiveFrame from '../components/LiveFrame.vue'
 import HealthStrip from '../components/HealthStrip.vue'
 import YlLedger from '../components/YlLedger.vue'
-import PkTape from '../components/PkTape.vue'
 import StateBlock from '../components/StateBlock.vue'
-import ReceiptSheet from '../components/ReceiptSheet.vue'
 import Icon from '../components/Icon.vue'
 
 const live = useLive()
@@ -28,8 +25,6 @@ function pref(key: string, fallback: string): string {
 const size = ref(Number(pref('console.wall.size', '4')))
 const group = ref(pref('console.wall.group', ''))
 const page = ref(0)
-const rail = ref<'yl' | 'pk'>(s.showYellow ? 'yl' : 'pk')
-const receipt = ref<number | null>(null)
 watch([size, group], ([a, b]) => {
   page.value = 0
   try {
@@ -38,10 +33,6 @@ watch([size, group], ([a, b]) => {
   } catch {
     /* storage blocked */
   }
-})
-watch(() => s.moduleView, () => {
-  if (!s.showYellow) rail.value = 'pk'
-  if (!s.showParking) rail.value = 'yl'
 })
 
 const visible = computed(() => {
@@ -57,15 +48,16 @@ watch(pages, (n) => {
   if (page.value > n - 1) page.value = n - 1
 })
 
-function camSummary(id: number): string[] {
+/** One quiet line under a tile, only when something is there: "2 машины в зоне", "5 из 8 мест занято". */
+function camSummary(id: number): string {
   const out: string[] = []
-  const timers = live.camTimers(id)
-  const v = timers.filter((x) => x.state === 'violation').length
-  if (s.showYellow && timers.length) out.push(t('wall.sum_timers', { n: timers.length }) + (v ? ` · ${t('wall.sum_viol', { n: v })}` : ''))
-  const ss = live.camSessions(id)
-  if (s.showParking && ss.length) out.push(`${t('wall.sum_parked', { n: ss.length })} · ${formatKzt(ss.reduce((a, x) => a + x.amount_kzt, 0))}`)
-  return out
+  const n = live.camTimers(id).length
+  if (s.showYellow && n) out.push(t('wall.in_zone', n))
+  const ss = live.camSessions(id).length
+  if (s.showParking && ss) out.push(t('wall.parked', ss))
+  return out.join(' · ')
 }
+const problems = computed(() => visible.value.filter((c) => c.enabled && c.health.state !== 'online'))
 </script>
 
 <template>
@@ -92,9 +84,9 @@ function camSummary(id: number): string[] {
       <span class="spacer" />
       <RouterLink v-if="s.isAdmin" to="/cameras/new" class="btn btn-s"><Icon name="plus" :size="14" />{{ t('cameras.add') }}</RouterLink>
     </div>
-    <HealthStrip v-if="live.cameras.length" :cameras="visible" class="health" />
+    <HealthStrip v-if="problems.length" :cameras="problems" class="health" />
 
-    <div class="body">
+    <div class="body" :class="{ solo: !s.showYellow }">
       <section class="tiles-wrap" :aria-label="t('nav.wall')">
         <StateBlock
           :loading="live.loading && !live.loaded"
@@ -133,29 +125,17 @@ function camSummary(id: number): string[] {
               />
               <footer class="tile-foot">
                 <span class="tname">{{ c.name }}</span>
-                <span v-for="line in camSummary(c.id)" :key="line" class="tsum small num">{{ line }}</span>
+                <span v-if="camSummary(c.id)" class="tsum small">{{ camSummary(c.id) }}</span>
               </footer>
             </article>
           </div>
         </StateBlock>
       </section>
 
-      <aside class="rail" :aria-label="t('wall.ledger')">
-        <div v-if="s.showYellow && s.showParking" class="tabs" role="tablist">
-          <button type="button" role="tab" :aria-selected="rail === 'yl'" @click="rail = 'yl'">
-            {{ t('module.yellow_line') }} <span class="num muted">{{ live.pending.length }}</span>
-          </button>
-          <button type="button" role="tab" :aria-selected="rail === 'pk'" @click="rail = 'pk'">
-            {{ t('module.parking') }} <span class="num muted">{{ live.openSessions.length }}</span>
-          </button>
-        </div>
-        <div class="rail-body">
-          <YlLedger v-if="rail === 'yl' && s.showYellow" />
-          <PkTape v-else @open="receipt = $event" />
-        </div>
+      <aside v-if="s.showYellow" class="rail" :aria-label="t('yl.queue')">
+        <YlLedger />
       </aside>
     </div>
-    <ReceiptSheet v-if="receipt" :session-id="receipt" @close="receipt = null" />
   </div>
 </template>
 
@@ -237,15 +217,12 @@ function camSummary(id: number): string[] {
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
-.rail .tabs {
-  padding: 0 8px;
-}
-.rail .tabs button {
-  flex: 1;
-}
-.rail-body {
+.rail {
   overflow-y: auto;
   padding: 12px 14px;
+}
+.body.solo {
+  grid-template-columns: minmax(0, 1fr);
 }
 @media (max-width: 1180px) {
   .body {

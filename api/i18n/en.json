@@ -61,8 +61,7 @@
    "subscriber": "Subscriber",
    "resident": "Resident",
    "disabled": "Disabled driver",
-   "staff": "Staff",
-   "blacklist": "Blacklist"
+   "staff": "Staff"
   },
   "tag": {
    "regular": "Regular",
@@ -103,13 +102,11 @@
    "session_open": "Session opened",
    "session_close": "Session closed",
    "camera_online": "Camera online",
-   "camera_offline": "Camera offline",
-   "plate_blacklisted": "Blacklisted plate"
+   "camera_offline": "Camera offline"
   },
   "alert": {
    "violation_candidate": "New violation",
    "lot_almost_full": "Lot almost full",
-   "plate_blacklisted": "Blacklisted plate seen",
    "camera_offline": "Camera offline"
   },
   "channel": {
@@ -138,8 +135,6 @@
  "alert": {
   "camera": "Camera",
   "time": "Time",
-  "plate": "Plate",
-  "plate_na": "not read",
   "vehicle": "Vehicle",
   "zone": "Zone",
   "duration": "Duration",
@@ -149,12 +144,7 @@
   "test": "Test message from the CCTV platform"
  },
  "export": {
-  "plate": "Plate",
-  "owner": "Owner",
   "category": "Category",
-  "valid_from": "Valid from",
-  "valid_to": "Valid to",
-  "note": "Note",
   "video_t": "Video time, s",
   "ts": "Time",
   "type": "Event",

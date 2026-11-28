@@ -92,3 +92,8 @@ def test_console_static_with_spa_fallback(tmp_path, path):
         assert c.get("/assets/app.js").text == "console.log(1)"
         assert c.get("/api/nope").status_code == 404
         assert c.get("/api/setup/status").json() == {"needs_setup": True}
+
+
+def test_plate_routes_are_gone(api):
+    assert api.get("/api/plates").status_code == 404
+    assert api.get("/api/plates/export.csv").status_code == 404

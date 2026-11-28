@@ -9,7 +9,7 @@
     engine.stop()
 
 Workers are threads: OpenVINO / onnxruntime release the GIL while inferring, and every camera
-shares one detector, one plate reader and one CLIP model.
+shares one detector and one CLIP model.
 """
 from __future__ import annotations
 
@@ -21,7 +21,6 @@ from typing import Callable
 
 from engine.camera_manager import CameraManager
 from engine.detector import Detector
-from engine.linker import Linker
 from engine.pipeline import CameraPipeline, PipelineOptions, roi_for
 from engine.scheduler import Scheduler
 from engine.types import Track, TrackUpdate, Zone
@@ -99,16 +98,14 @@ class WorkerPool:
 class Engine:
     def __init__(self, cameras: CameraManager, zones_for: ZonesFor, on_update: UpdateCallback | None = None,
                  workers: int = 2, cpu_budget_pct: float = 80.0, idle_fps: float = 1.0,
-                 detector: Detector | None = None, linker: Linker | None = None, motion_gate: bool = True,
-                 roi: bool = True, plates: bool = True, attributes: bool = True):
+                 detector: Detector | None = None, motion_gate: bool = True,
+                 roi: bool = True, attributes: bool = True):
         self.cameras = cameras
         self.zones_for = zones_for
         self._callbacks: list[UpdateCallback] = [on_update] if on_update else []
         self.n_workers = workers
         self._detector = detector
-        self.linker = linker or Linker()
         self.roi = roi
-        self.plates = plates
         self.attributes = attributes
         self.scheduler = Scheduler(cameras.latest, idle_fps=idle_fps, cpu_budget_pct=cpu_budget_pct,
                                    motion_gate=motion_gate)
@@ -164,13 +161,10 @@ class Engine:
             with self._lock:
                 pipe = self._pipes.get(cid)
                 if pipe is None:
-                    # a new pipeline restarts track ids at 0: drop the camera's old sightings so a
-                    # new car does not inherit an old car's global id through a recycled key
-                    self.linker.forget_camera(cid)
                     pipe = self._pipes[cid] = CameraPipeline(
-                        cid, self.detector, self.linker,
-                        PipelineOptions(infer_size=int(cfg.get("infer_size") or 640), roi=self.roi,
-                                        plates=self.plates, attributes=self.attributes))
+                        cid, self.detector,
+                        options=PipelineOptions(infer_size=int(cfg.get("infer_size") or 640), roi=self.roi,
+                                                attributes=self.attributes))
                 else:
                     pipe.opts.infer_size = int(cfg.get("infer_size") or 640)
 

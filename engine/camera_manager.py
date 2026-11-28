@@ -362,11 +362,20 @@ class CameraManager:
 
     def health(self, cam_id: int) -> dict | None:
         cam = self._cams.get(int(cam_id))
-        return cam.health() if cam else None
+        return self._with_scene(int(cam_id), cam.health()) if cam else None
+
+    def _with_scene(self, cam_id: int, h: dict) -> dict:
+        """Flag a camera whose view has moved (PTZ turned): zones no longer match the picture."""
+        pipe = getattr(self._engine, "_pipes", {}).get(cam_id) if self._engine is not None else None
+        scene = getattr(pipe, "scene", None)
+        h["view_moved"] = bool(scene is not None and scene.moved)
+        if h["view_moved"] and h.get("state") == "online" and not h.get("error"):
+            h["error"] = "camera view moved: zones do not match the picture"
+        return h
 
     def all_health(self) -> dict[int, dict]:
         with self._lock:
-            return {cid: c.health() for cid, c in self._cams.items()}
+            return {cid: self._with_scene(cid, c.health()) for cid, c in self._cams.items()}
 
     def frame_size(self, cam_id: int) -> tuple[int, int] | None:
         cam = self._cams.get(int(cam_id))

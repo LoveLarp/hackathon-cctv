@@ -6,8 +6,6 @@ from pydantic import BaseModel
 from sqlalchemy import func
 from sqlmodel import Session, col, select
 
-from engine.platedb import clean
-
 from .. import dto
 from ..auth import admin, viewer
 from ..context import AppContext, get_ctx
@@ -25,15 +23,13 @@ def live(ctx: AppContext = Depends(get_ctx)):
     return ctx.runtime.live_snapshot()
 
 
-def _filtered(q, camera_id, from_, to, plate, colour, body, zone_id, module, reason):
+def _filtered(q, camera_id, from_, to, colour, body, zone_id, module, reason):
     if camera_id is not None:
         q = q.where(SnapshotRow.camera_id == camera_id)
     if from_ is not None:
         q = q.where(SnapshotRow.ts >= from_)
     if to is not None:
         q = q.where(SnapshotRow.ts <= to)
-    if plate:
-        q = q.where(col(SnapshotRow.plate).contains(clean(plate)))
     if colour:
         q = q.where(SnapshotRow.colour == colour)
     if body:
@@ -49,10 +45,10 @@ def _filtered(q, camera_id, from_, to, plate, colour, body, zone_id, module, rea
 
 @router.get("/history", dependencies=[Depends(viewer)])
 def history(camera_id: int | None = None, from_: float | None = Query(None, alias="from"), to: float | None = None,
-             plate: str | None = None, colour: str | None = None, body: str | None = None,
+             colour: str | None = None, body: str | None = None,
              zone_id: int | None = None, module: str | None = None, reason: str | None = None,
              limit: int = Query(50, ge=1, le=1000), offset: int = Query(0, ge=0), ctx: AppContext = Depends(get_ctx)):
-    args = (camera_id, from_, to, plate, colour, body, zone_id, module, reason)
+    args = (camera_id, from_, to, colour, body, zone_id, module, reason)
     with Session(ctx.db) as s:
         total = s.exec(_filtered(select(func.count()).select_from(SnapshotRow), *args)).one()
         rows = s.exec(_filtered(select(SnapshotRow), *args).order_by(col(SnapshotRow.ts).desc(), col(SnapshotRow.id).desc())
@@ -86,13 +82,13 @@ def _int():
 
 @router.get("/snapshots/{sid}/{kind}.jpg", dependencies=[Depends(viewer)])
 def snapshot_file(sid: int, kind: str, ctx: AppContext = Depends(get_ctx)):
-    if kind not in ("frame", "car", "plate"):
+    if kind not in ("frame", "car"):
         raise HTTPException(404, "unknown image kind")
     with Session(ctx.db) as s:
         row = s.get(SnapshotRow, sid)
     if row is None:
         raise HTTPException(404, "snapshot not found")
-    rel = {"frame": row.frame_path, "car": row.car_path, "plate": row.plate_path}[kind]
+    rel = {"frame": row.frame_path, "car": row.car_path}[kind]
     path = (ctx.data_dir / rel) if rel else None
     if path is None or not path.exists():
         raise HTTPException(404, f"no {kind} image for this snapshot")
@@ -117,7 +113,7 @@ def prune(body: PruneIn, ctx: AppContext = Depends(get_ctx)):
 
 @router.get("/events", dependencies=[Depends(viewer)])
 def events(type: str | None = None, camera_id: int | None = None, module: str | None = None,
-           from_: float | None = Query(None, alias="from"), to: float | None = None, plate: str | None = None,
+           from_: float | None = Query(None, alias="from"), to: float | None = None,
            limit: int = Query(100, ge=1, le=1000), offset: int = Query(0, ge=0), ctx: AppContext = Depends(get_ctx)):
     q = select(EventRow)
     cq = select(func.count()).select_from(EventRow)
@@ -132,8 +128,6 @@ def events(type: str | None = None, camera_id: int | None = None, module: str | 
         conds.append(EventRow.ts >= from_)
     if to is not None:
         conds.append(EventRow.ts <= to)
-    if plate:
-        conds.append(col(EventRow.plate).contains(clean(plate)))
     for c in conds:
         q, cq = q.where(c), cq.where(c)
     with Session(ctx.db) as s:

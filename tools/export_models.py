@@ -1,10 +1,9 @@
 """One-off model preparation. Needs the `build` extras (ultralytics, torch, open_clip).
 
-    /home/aibar/hackathon-cctv/.venv/bin/python tools/export_models.py [--skip-yolo] [--skip-alpr] [--skip-clip] [--int8]
+    /home/aibar/hackathon-cctv/.venv/bin/python tools/export_models.py [--skip-yolo] [--skip-clip] [--int8]
 
 Writes into MODELS_DIR (default /home/aibar/hackathon/models):
   yolo11n.pt, yolo11n.onnx, yolo11n_openvino_model/ (FP16), optionally yolo11n_int8_openvino_model/
-  alpr/<plate-detector>/..., alpr/<plate-ocr>/...
   clip_vitb32_image.onnx (+ _int8 variant), clip_body_text.npy, clip_body_labels.json
 
 The runtime never imports ultralytics/torch; it only reads these files.
@@ -64,16 +63,6 @@ def export_yolo(int8: bool) -> None:
     finally:
         os.chdir(cwd)
     log(f"YOLO ready in {paths.MODELS_DIR}")
-
-
-def export_alpr() -> None:
-    from open_image_models.detection.core import hub as det_hub
-    from fast_plate_ocr.inference import hub as ocr_hub
-
-    det = det_hub.download_model(paths.ALPR_DETECTOR, save_directory=paths.ALPR_DIR / paths.ALPR_DETECTOR)
-    ocr = ocr_hub.download_model(paths.ALPR_OCR, save_directory=paths.ALPR_DIR / paths.ALPR_OCR)
-    log(f"ALPR ready: {det}, {ocr}")
-
 
 
 CLIP_ARCH, CLIP_TAG = "ViT-B-32", "laion2b_s34b_b79k"
@@ -370,7 +359,6 @@ def export_clip(keep_cache: bool = False) -> None:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--skip-yolo", action="store_true")
-    ap.add_argument("--skip-alpr", action="store_true")
     ap.add_argument("--skip-clip", action="store_true")
     ap.add_argument("--int8", action="store_true", help="also try an OpenVINO INT8 export (needs nncf)")
     ap.add_argument("--force-yolo", action="store_true", help="re-export YOLO even if files exist")
@@ -386,8 +374,6 @@ def main() -> None:
         shutil.rmtree(paths.YOLO_OPENVINO_DIR, ignore_errors=True)
     if not a.skip_yolo:
         export_yolo(a.int8)
-    if not a.skip_alpr:
-        export_alpr()
     if not a.skip_clip:
         export_clip(keep_cache=a.keep_hf_cache)
 

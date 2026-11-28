@@ -22,7 +22,7 @@ const rules = useAsync(() => api.alertRules())
 const history = useAsync(() => api.alertHistory(50))
 
 const CFG: Record<ChannelType, string[]> = { telegram: ['bot_token', 'chat_id'], webhook: ['url'], mqtt: ['host', 'port', 'topic'] }
-const EVENTS: AlertEventType[] = ['violation_candidate', 'lot_almost_full', 'plate_blacklisted', 'camera_offline']
+const EVENTS: AlertEventType[] = ['violation_candidate', 'lot_almost_full', 'camera_offline']
 
 type ChDraft = Omit<AlertChannel, 'id'> & { id?: number }
 type RuleDraft = Omit<AlertRule, 'id'> & { id?: number }

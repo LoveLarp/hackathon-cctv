@@ -61,8 +61,7 @@
    "subscriber": "Абонент",
    "resident": "Тұрғын",
    "disabled": "Мүгедектігі бар адам",
-   "staff": "Қызметкер",
-   "blacklist": "Қара тізім"
+   "staff": "Қызметкер"
   },
   "tag": {
    "regular": "Қарапайым",
@@ -103,13 +102,11 @@
    "session_open": "Сессия ашылды",
    "session_close": "Сессия жабылды",
    "camera_online": "Камера қосылды",
-   "camera_offline": "Камера ажырады",
-   "plate_blacklisted": "Қара тізімдегі нөмір"
+   "camera_offline": "Камера ажырады"
   },
   "alert": {
    "violation_candidate": "Жаңа бұзушылық",
    "lot_almost_full": "Тұрақ толуға жақын",
-   "plate_blacklisted": "Қара тізімдегі нөмір көрінді",
    "camera_offline": "Камера ажырады"
   },
   "channel": {
@@ -138,8 +135,6 @@
  "alert": {
   "camera": "Камера",
   "time": "Уақыты",
-  "plate": "Нөмір",
-  "plate_na": "танылмады",
   "vehicle": "Көлік",
   "zone": "Аймақ",
   "duration": "Ұзақтығы",
@@ -149,12 +144,7 @@
   "test": "Бейнебақылау жүйесінен сынақ хабарлама"
  },
  "export": {
-  "plate": "Нөмір",
-  "owner": "Иесі",
   "category": "Санаты",
-  "valid_from": "Басталу күні",
-  "valid_to": "Аяқталу күні",
-  "note": "Ескертпе",
   "video_t": "Бейне уақыты, с",
   "ts": "Уақыты",
   "type": "Оқиға",

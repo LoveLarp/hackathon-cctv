@@ -32,7 +32,7 @@ def test_ws_receives_tracks_health_events_and_timers(api):
         assert ev["type"] == "zone_enter" and ev["module"] == "yellow_line" and "cls" in ev and "attrs" not in ev
         timers = _recv_until(ws, "yl_timers")["data"]
         assert timers["camera_id"] == cam["id"] and timers["items"]
-        assert set(timers["items"][0]) >= {"zone_id", "track_id", "plate", "elapsed_s", "limit_s", "state"}
+        assert set(timers["items"][0]) >= {"zone_id", "track_id", "elapsed_s", "limit_s", "state"}
 
 
 def test_tracks_rate_limited(api):

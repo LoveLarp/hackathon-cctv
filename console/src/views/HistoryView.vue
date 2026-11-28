@@ -9,7 +9,6 @@ import { useAsync } from '../lib/useAsync'
 import { dayStart, formatDate, formatTime, isoDay } from '../lib/format'
 import { useWords } from '../lib/words'
 import StateBlock from '../components/StateBlock.vue'
-import PlateText from '../components/PlateText.vue'
 
 const live = useLive()
 const route = useRoute()
@@ -18,7 +17,6 @@ const { describe, en } = useWords()
 
 const f = ref({
   camera_id: route.query.camera_id ? Number(route.query.camera_id) : ('' as number | ''),
-  plate: typeof route.query.plate === 'string' ? route.query.plate : '',
   colour: '', body: '', module: '', reason: '',
   day: isoDay(Date.now() / 1000),
 })
@@ -26,7 +24,7 @@ const from = computed(() => dayStart(f.value.day))
 const to = computed(() => from.value + 86400)
 const limit = ref(120)
 const params = computed(() => ({
-  camera_id: f.value.camera_id || undefined, plate: f.value.plate || undefined, colour: f.value.colour || undefined,
+  camera_id: f.value.camera_id || undefined, colour: f.value.colour || undefined,
   body: f.value.body || undefined, module: f.value.module || undefined, reason: f.value.reason || undefined,
   from: from.value, to: to.value, limit: limit.value,
 }))
@@ -101,7 +99,6 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
           <option v-for="c in live.cameras" :key="c.id" :value="c.id">{{ c.name }}</option>
         </select>
       </label>
-      <label class="field"><span>{{ t('common.plate') }}</span><input v-model="f.plate" class="input" type="search" :placeholder="t('common.plate_search')" /></label>
       <label class="field"><span>{{ t('history.colour') }}</span>
         <select v-model="f.colour" class="select"><option value="">{{ t('common.any') }}</option><option v-for="c in colours" :key="c" :value="c">{{ en('colour', c) }}</option></select>
       </label>
@@ -176,10 +173,8 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
           <p class="chip plain">{{ en('reason', current.reason) }}</p>
           <div class="crops">
             <img :src="api.photoUrl(current.id, 'car')" alt="" class="car" />
-            <img :src="api.photoUrl(current.id, 'plate')" alt="" class="plate" />
           </div>
-          <PlateText :plate="current.plate" size="l" />
-          <p>{{ describe(current) }}</p>
+          <p class="desc">{{ describe(current) }}</p>
           <dl class="small">
             <div><dt>{{ t('common.camera') }}</dt><dd>{{ live.byId.get(current.camera_id)?.name ?? current.camera_id }}</dd></div>
             <div><dt>{{ t('history.zone') }}</dt><dd>{{ live.zoneById(current.zone_id)?.label ?? '—' }}</dd></div>
@@ -189,7 +184,6 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
           <div class="actions">
             <button class="btn btn-s" type="button" @click="step(-1)">{{ t('common.prev') }}</button>
             <button class="btn btn-s" type="button" @click="step(1)">{{ t('common.next') }}</button>
-            <button v-if="current.plate !== 'NA'" class="btn btn-s btn-quiet" type="button" @click="f.plate = current.plate">{{ t('history.only_plate') }}</button>
           </div>
         </aside>
       </div>
@@ -320,9 +314,9 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
   width: 120px;
   border-radius: var(--r-s);
 }
-.crops .plate {
-  width: 140px;
-  border-radius: var(--r-s);
+.desc {
+  font-size: var(--fs-l);
+  font-weight: 600;
 }
 dl {
   margin: 0;

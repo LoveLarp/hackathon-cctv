@@ -36,7 +36,24 @@ def get_engine(services, tables: list) -> object:
             "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool,
         )
     SQLModel.metadata.create_all(engine, tables=[t.__table__ for t in tables])
+    _add_missing_columns(engine, [t.__table__ for t in tables])
     return engine
+
+
+def _add_missing_columns(engine, tables: list) -> None:
+    """create_all never alters an existing table: add nullable columns a newer model has gained."""
+    try:
+        from sqlalchemy import inspect, text
+        insp = inspect(engine)
+        for tbl in tables:
+            have = {c["name"] for c in insp.get_columns(tbl.name)}
+            for col in tbl.columns:
+                if col.name not in have and col.nullable:
+                    ddl = col.type.compile(dialect=engine.dialect)
+                    with engine.begin() as conn:
+                        conn.execute(text(f'ALTER TABLE "{tbl.name}" ADD COLUMN "{col.name}" {ddl}'))
+    except Exception:  # noqa: BLE001  a failed migration must not stop the platform
+        pass
 
 
 class Settings:

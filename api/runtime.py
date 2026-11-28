@@ -18,7 +18,7 @@ from typing import Callable, Iterator
 from sqlmodel import Session, SQLModel, select
 
 from engine.alerts import AlertDispatcher, Rule, ThresholdLatch, caption
-from engine.types import NA_PLATE, Event, Frame, Track, TrackUpdate, VehicleAttrs, Zone
+from engine.types import Event, Frame, Track, TrackUpdate, VehicleAttrs, Zone
 
 from . import dto
 from .engine_adapter import BaseAdapter, CameraSpec, offline_health
@@ -31,7 +31,6 @@ log = logging.getLogger("runtime")
 MODULE_NAMES = ("yellow_line", "parking")
 TRACKS_MIN_INTERVAL = 0.25          # ≤ 4 Hz per camera
 HEALTH_INTERVAL = 2.0
-BLACKLIST_COOLDOWN = 600.0
 
 
 def discover_modules(names: tuple[str, ...] = MODULE_NAMES) -> dict[str, Callable]:
@@ -79,9 +78,6 @@ class PlatformServices:
     def camera_ids(self, module: str | None = None) -> list[int]:
         name = module or self.module
         return sorted(cid for cid, c in self._rt.cameras.items() if name in c.modules)
-
-    def plate_category(self, plate: str) -> str | None:
-        return self._rt.ctx.plate_index.category(plate)
 
     def setting(self, key: str, default=None):
         if key == "_db_engine":                       # modules create their own tables on it
@@ -224,7 +220,6 @@ class Runtime:
         self._last_tracks: dict[int, float] = {}
         self._occupied: dict[int, set[int]] = {}
         self._latch = ThresholdLatch(gap=5.0)
-        self._blacklist_seen: dict[str, float] = {}
         self._had_live: dict[str, bool] = {}
         self._errors: dict[str, float] = {}
         self.alert_store = AlertDbStore(ctx)
@@ -539,7 +534,7 @@ class Runtime:
         d = dto.event_dto(event)
         attrs = event.attrs
         row = EventRow(type=event.type, camera_id=event.camera_id, ts=event.ts, module=event.module,
-                       zone_id=event.zone_id, track_id=event.track_id, plate=event.plate or NA_PLATE,
+                       zone_id=event.zone_id, track_id=event.track_id,
                        vehicle_cls=_val(attrs.cls) if attrs else None, body=_val(attrs.body) if attrs else None,
                        colour=_val(attrs.colour) if attrs else None, data=d["data"],
                        snapshot_ids=d["snapshot_ids"])
@@ -557,17 +552,6 @@ class Runtime:
         return d
 
     def _after_event(self, event: Event, d: dict) -> None:
-        # plate on the blacklist
-        plate = event.plate
-        if event.type != "plate_blacklisted" and plate and plate != NA_PLATE:
-            if self.ctx.plate_index.category(plate) == "blacklist":
-                last = self._blacklist_seen.get(plate, 0)
-                if event.ts - last > BLACKLIST_COOLDOWN or event.ts < last:
-                    self._blacklist_seen[plate] = event.ts
-                    self.handle_event(Event(type="plate_blacklisted", camera_id=event.camera_id, ts=event.ts,
-                                            module=event.module, zone_id=event.zone_id, track_id=event.track_id,
-                                            plate=plate, attrs=event.attrs, data={"source_event": event.type},
-                                            snapshot_ids=list(event.snapshot_ids)))
         # lot occupancy
         if event.type in ("space_occupied", "space_freed") and event.zone_id is not None:
             occ = self._occupied.setdefault(event.camera_id, set())
@@ -599,7 +583,7 @@ class Runtime:
             th = float(r.params.get("threshold_pct") or 90)
             if self._latch.update((r.id,), pct, th):
                 ev = {"type": "lot_almost_full", "camera_id": event.camera_id, "ts": event.ts, "module": "parking",
-                      "zone_id": None, "track_id": None, "plate": NA_PLATE, "snapshot_ids": [],
+                      "zone_id": None, "track_id": None, "snapshot_ids": [],
                       "data": {"occupied": occupied, "total": total, "occupancy_pct": round(pct, 1)}}
                 with Session(self.ctx.db) as s:
                     row = EventRow(type="lot_almost_full", camera_id=event.camera_id, ts=event.ts, module="parking",
@@ -645,14 +629,12 @@ class Runtime:
                 paths = {}
         rel = {k: str(Path(v).resolve().relative_to(self.ctx.data_dir.resolve())) for k, v in paths.items()}
         attrs: VehicleAttrs | None = track.attrs if track else None
-        plate = track.plate.text if track and track.plate else NA_PLATE
         row = SnapshotRow(camera_id=cid, ts=ts, reason=reason, track_id=track.track_id if track else None,
-                          plate=plate or NA_PLATE,
                           vehicle_cls=_val(attrs.cls) if attrs else (_val(track.cls) if track else "car"),
                           body=_val(attrs.body) if attrs else "unknown",
                           colour=_val(attrs.colour) if attrs else "unknown",
                           zone_id=zone.id if zone else None, module=module, frame_path=rel.get("frame", ""),
-                          car_path=rel.get("car", ""), plate_path=rel.get("plate", ""))
+                          car_path=rel.get("car", ""))
         with Session(self.ctx.db) as s:
             s.add(row)
             s.commit()
@@ -660,13 +642,13 @@ class Runtime:
             return row.id
 
     def snapshot_image(self, snapshot_id: int, kind: str = "frame") -> bytes | None:
-        if kind not in ("frame", "car", "plate"):
+        if kind not in ("frame", "car"):
             return None
         with Session(self.ctx.db) as s:
             row = s.get(SnapshotRow, snapshot_id)
         if row is None:
             return None
-        rel = {"frame": row.frame_path, "car": row.car_path, "plate": row.plate_path}[kind]
+        rel = {"frame": row.frame_path, "car": row.car_path}[kind]
         if not rel:
             return None
         p = self.ctx.data_dir / rel

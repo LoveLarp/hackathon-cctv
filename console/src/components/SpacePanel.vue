@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
-import type { SessionDTO } from '../api/types'
+import type { Category, SessionDTO } from '../api/types'
 import { useLive } from '../stores/live'
-import { useAsync } from '../lib/useAsync'
-import { formatClock, formatDateTime, formatKzt, formatTime } from '../lib/format'
+import { errorText, useAsync } from '../lib/useAsync'
+import { useSession } from '../stores/session'
+import { useToast } from '../stores/toast'
+import { formatDateTime, formatKzt, formatTime } from '../lib/format'
 import { useWords } from '../lib/words'
-import PlateText from './PlateText.vue'
 import CarPhoto from './CarPhoto.vue'
 import Icon from './Icon.vue'
 
@@ -17,14 +18,32 @@ const props = withDefaults(defineProps<{ cameraId: number; zoneId: number; grace
 const emit = defineEmits<{ close: []; receipt: [id: number] }>()
 const live = useLive()
 const { t } = useI18n()
-const { describe, en } = useWords()
+const { describe, duration, about } = useWords()
+const session = useSession()
+const toast = useToast()
+const categories: Category[] = ['taxi', 'route', 'municipal', 'emergency', 'subscriber', 'resident', 'disabled', 'staff']
+const saving = ref(false)
 
 const zone = computed(() => live.camZones(props.cameraId).find((z) => z.id === props.zoneId))
 const cur = computed<SessionDTO | undefined>(() => live.camSessions(props.cameraId).find((s) => s.space_zone_id === props.zoneId))
-const tone = computed(() => (!cur.value ? 'off' : cur.value.state === 'billable' && cur.value.amount_kzt > 0 ? 'due' : 'ok'))
+const tone = computed(() => (!cur.value ? 'off' : cur.value.state === 'billable' && cur.value.amount_kzt > 0 ? 'paid' : 'ok'))
 
 const prev = useAsync(() => api.sessions({ camera_id: props.cameraId, space_zone_id: props.zoneId, limit: 6 }))
 watch(() => [props.zoneId, cur.value?.id], () => void prev.run())
+async function setCategory(ev: Event): Promise<void> {
+  const c = cur.value
+  if (!c) return
+  const v = (ev.target as HTMLSelectElement).value as Category | ''
+  saving.value = true
+  try {
+    await api.setSessionCategory(c.id, v || null)
+    toast.push(t('cat.saved'), 'ok')
+  } catch (e) {
+    toast.push(errorText(e), 'due')
+  } finally {
+    saving.value = false
+  }
+}
 const earlier = computed(() => (prev.data.value ?? []).filter((s) => s.exit_ts && s.id !== cur.value?.id).slice(0, 5))
 </script>
 
@@ -32,7 +51,7 @@ const earlier = computed(() => (prev.data.value ?? []).filter((s) => s.exit_ts &
   <section class="panel" :aria-label="`${t('pk.space')} ${zone?.label ?? ''}`">
     <header class="head">
       <h3>{{ t('pk.space') }} {{ zone?.label ?? '' }}</h3>
-      <span class="chip" :class="tone">{{ cur ? t('pk.occupied') : t('pk.free') }}</span>
+      <span class="chip" :class="tone">{{ cur ? t('pk.occupied') : t('pk.lg_free') }}</span>
       <button class="btn btn-quiet btn-icon close" type="button" :aria-label="t('common.close')" @click="emit('close')">
         <Icon name="x" :size="16" />
       </button>
@@ -41,12 +60,20 @@ const earlier = computed(() => (prev.data.value ?? []).filter((s) => s.exit_ts &
     <template v-if="cur">
       <CarPhoto :snapshot-id="cur.space_snapshot_id ?? cur.entry_snapshot_id" class="photo" />
       <dl class="stats num">
-        <div><dt>{{ t('common.plate') }}</dt><dd><PlateText :plate="cur.plate" size="s" /></dd></div>
         <div><dt>{{ t('common.vehicle') }}</dt><dd>{{ describe(cur) }}</dd></div>
         <div><dt>{{ t('pk.since') }}</dt><dd>{{ formatDateTime(cur.entry_ts) }}</dd></div>
-        <div><dt>{{ t('pk.duration') }}</dt><dd>{{ formatClock(cur.duration_s) }}</dd></div>
-        <div v-if="cur.state === 'grace'"><dt>{{ t('pk.grace_left') }}</dt><dd>{{ formatClock(graceMin * 60 - cur.duration_s) }}</dd></div>
-        <div v-if="cur.category"><dt>{{ t('plates.category') }}</dt><dd>{{ en('category', cur.category) }}</dd></div>
+        <div><dt>{{ t('pk.duration') }}</dt><dd>{{ duration(cur.duration_s) }}</dd></div>
+        <div v-if="cur.state === 'grace'"><dt>{{ t('pk.grace_left') }}</dt><dd>{{ about(graceMin * 60 - cur.duration_s) }}</dd></div>
+        <div>
+          <dt>{{ t('cat.label') }}</dt>
+          <dd>
+            <select v-if="session.canAct" class="select cat" :value="cur.category ?? ''" :disabled="saving" :aria-label="t('cat.label')" @change="setCategory">
+              <option value="">{{ t('cat.none') }}</option>
+              <option v-for="c in categories" :key="c" :value="c">{{ t(`enum.category.${c}`) }}</option>
+            </select>
+            <template v-else>{{ cur.category ? t(`enum.category.${cur.category}`) : t('cat.none') }}</template>
+          </dd>
+        </div>
         <div class="total"><dt>{{ t('pk.amount_so_far') }}</dt><dd>{{ formatKzt(cur.amount_kzt) }}</dd></div>
       </dl>
       <button class="btn btn-s" type="button" @click="emit('receipt', cur.id)"><Icon name="receipt" :size="14" />{{ t('pk.receipt') }}</button>
@@ -60,8 +87,8 @@ const earlier = computed(() => (prev.data.value ?? []).filter((s) => s.exit_ts &
       <li v-for="s in earlier" :key="s.id">
         <button type="button" class="row" @click="emit('receipt', s.id)">
           <CarPhoto :snapshot-id="s.space_snapshot_id ?? s.entry_snapshot_id" class="thumb" />
-          <span class="when small num">{{ formatTime(s.entry_ts) }}–{{ s.exit_ts ? formatTime(s.exit_ts) : '' }}<br /><span class="muted">{{ formatClock(s.duration_s) }}</span></span>
-          <PlateText :plate="s.plate" size="s" />
+          <span class="when small num">{{ formatTime(s.entry_ts) }}–{{ s.exit_ts ? formatTime(s.exit_ts) : '' }}<br /><span class="muted">{{ duration(s.duration_s) }}</span></span>
+          <span class="small ell">{{ describe(s) }}</span>
           <b class="amt num small">{{ formatKzt(s.amount_kzt) }}</b>
         </button>
       </li>
@@ -122,7 +149,7 @@ dd {
 }
 .row {
   display: grid;
-  grid-template-columns: 56px 1fr auto auto;
+  grid-template-columns: 56px auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 8px;
   width: 100%;
@@ -143,5 +170,20 @@ dd {
 }
 .when {
   line-height: 1.3;
+}
+.ell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cat {
+  width: auto;
+  min-height: var(--control-h-s);
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+.chip.paid {
+  color: var(--paid);
+  background: var(--paid-soft);
 }
 </style>

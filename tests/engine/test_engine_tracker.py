@@ -223,3 +223,30 @@ def test_neighbour_pulling_in_beside_a_hidden_parked_car_does_not_take_its_id():
         assert by_box[BOX].track_id == car.track_id
         assert by_box[tuple(map(float, b_box))].track_id != car.track_id
         assert len(a) == 2
+
+
+def test_scene_guard_flags_a_turned_camera_and_freezes_tracks():
+    import cv2
+
+    from engine.pipeline import CameraPipeline, PipelineOptions
+    from engine.scene import SceneGuard
+
+    rng = np.random.default_rng(1)
+    a = cv2.GaussianBlur(rng.integers(0, 255, (360, 640, 3), dtype=np.uint8), (0, 0), 6)
+    b = cv2.GaussianBlur(rng.integers(0, 255, (360, 640, 3), dtype=np.uint8), (0, 0), 6)
+    g = SceneGuard()
+    assert not any(g.update(a, t) for t in range(5))
+    assert [g.update(b, 5 + t) for t in range(3)][-1] is True
+    assert g.update(a, 9) is False
+
+    class Det:
+        def detect(self, img, size=640, offset=(0, 0), clip=None):
+            return [det()]
+
+    p = CameraPipeline(1, Det(), options=PipelineOptions(attributes=False, roi=False))
+    for t in range(4):
+        up = p.process(Frame(camera_id=1, ts=float(t), image=a, seq=t + 1), [])
+    ids = [x.track_id for x in up.tracks]
+    for t in range(4, 10):
+        up = p.process(Frame(camera_id=1, ts=float(t), image=b, seq=t + 1), [])
+    assert p.scene.moved and [x.track_id for x in up.tracks] == ids and up.ended == []

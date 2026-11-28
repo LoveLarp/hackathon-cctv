@@ -11,8 +11,7 @@ from dataclasses import dataclass
 from engine.attributes import AttributeManager
 from engine.detector import Detector, merge_duplicates, plausible
 from engine.geometry import bbox_union, in_boundary
-from engine.linker import Linker
-from engine.plates import PlateManager, PlateReader
+from engine.scene import SceneGuard
 from engine.tracker import CameraTracker, MotionParams
 from engine.types import Frame, TrackUpdate, Zone
 
@@ -28,8 +27,10 @@ class PipelineOptions:
     boundary: bool = True            # drop detections whose anchor is outside the `boundary` zone(s)
     boundary_tol_frac: float = 0.025  # anchor may sit this far (fraction of the long side) outside the edge
     boundary_pad_frac: float = 0.05  # ROI padding around the boundary (box tops stick out above the anchor)
-    plates: bool = True
+    plates: bool = False             # licence plates are not analysed any more; kept for old callers
     plate_every_k: int = 3
+    scene_guard: bool = True         # freeze tracking while the camera view has moved (PTZ turned)
+    boundary_keep_frac: float = 3.0  # an already tracked car may sit this many times the tolerance outside
     attributes: bool = True
     clip_sync: bool = False
     clock_scale: float = 1.0         # testing mode: frame.ts runs `speedup` times faster than motion
@@ -83,16 +84,28 @@ def roi_for(zones: list[Zone], frame_wh: tuple[int, int], pad_frac: float = 0.12
     return (int(x1), int(y1), int(x2), int(y2))
 
 
+def _iou(a, b) -> float:
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    if inter <= 0:
+        return 0.0
+    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
+
+
 class CameraPipeline:
-    def __init__(self, camera_id: int, detector: Detector | None = None, linker: Linker | None = None,
-                 options: PipelineOptions | None = None, plate_reader: PlateReader | None = None,
+    def __init__(self, camera_id: int, detector: Detector | None = None, linker=None,
+                 options: PipelineOptions | None = None, plate_reader=None,
                  motion: MotionParams | None = None):
+        # `linker` and `plate_reader` are accepted for old callers and ignored: plates (and the
+        # plate-based cross-camera linking) are no longer part of the engine
         self.camera_id = camera_id
         self.opts = options or PipelineOptions()
         self.detector = detector or Detector.shared()
-        self.linker = linker
         self.tracker = CameraTracker(camera_id, lost_s=self.opts.lost_s, motion=motion)
-        self.plates = PlateManager(plate_reader, every_k=self.opts.plate_every_k) if self.opts.plates else None
+        self.scene = SceneGuard() if self.opts.scene_guard else None
+        self._zones_key = None
+        self._frozen: TrackUpdate | None = None
         self.attrs = AttributeManager(sync=self.opts.clip_sync) if self.opts.attributes else None
         self.last_roi = None
         self.timings: dict[str, float] = {}
@@ -102,6 +115,19 @@ class CameraPipeline:
         img = frame.image
         H, W = img.shape[:2]
         zones = zones or []
+        if self.scene is not None:
+            key = tuple((z.id, z.kind, tuple(map(tuple, z.polygon))) for z in zones)
+            if key != self._zones_key:          # zones redrawn: the current view is the new reference
+                self._zones_key = key
+                self.scene.reset()
+            media_t = frame.ts / self.opts.clock_scale if self.opts.clock_scale > 0 else frame.ts
+            if self.scene.update(img, media_t):
+                # the view moved: zones no longer match the picture. Report the cars as they were
+                # (hidden, not gone) so modules neither free spaces nor count time on wrong boxes.
+                tracks = [t for t in self.tracker.active_tracks()]
+                self.timings = {"detect_ms": 0.0, "track_ms": 0.0, "plates_ms": 0.0, "attrs_ms": 0.0,
+                                "total_ms": (time.perf_counter() - t0) * 1000}
+                return TrackUpdate(frame=frame, tracks=tracks, ended=[])
         roi = roi_for(zones, (W, H), self.opts.roi_pad_frac, self.opts.roi_max_frac,
                       self.opts.boundary_pad_frac if self.opts.boundary else self.opts.roi_pad_frac) if self.opts.roi else None
         self.last_roi = roi
@@ -112,27 +138,24 @@ class CameraPipeline:
             dets = self.detector.detect(img, size=self.opts.infer_size)
         dets = [d for d in dets if plausible(d, (W, H))]
         if self.opts.boundary:
-            dets = mask_detections(dets, boundary_polys(zones), (W, H), self.opts.boundary_tol_frac)
+            polys = boundary_polys(zones)
+            if polys:
+                # hysteresis: a car already being tracked keeps a wider margin at the edge, so a
+                # parked car whose anchor sits on the boundary line does not flicker in and out
+                known = [t.bbox for t in self.tracker.active_tracks()]
+                tol = self.opts.boundary_tol_frac * max(W, H)
+                wide = tol * self.opts.boundary_keep_frac
+                dets = [d for d in dets
+                        if in_boundary(((d.bbox[0] + d.bbox[2]) / 2, d.bbox[3]), polys,
+                                       wide if any(_iou(d.bbox, b) > 0.5 for b in known) else tol)]
         dets = merge_duplicates(dets)
         t1 = time.perf_counter()
         tracks, ended = self.tracker.update(frame, dets, clock_scale=self.opts.clock_scale)
         t2 = time.perf_counter()
-        if self.plates is not None:
-            if self.tracker.reacquired:
-                self.plates.reverify(self.tracker.reacquired)
-            self.plates.process(img, [t for t in tracks if t.last_ts == frame.ts], frame.seq)
-            for t in tracks:
-                if t.plate is None and t.track_id in self.plates.voters:
-                    t.plate = self.plates.voters[t.track_id].best()
         t3 = time.perf_counter()
         if self.attrs is not None:
             self.attrs.process(img, [t for t in tracks if t.last_ts == frame.ts])
             self.attrs.finish_ended(ended)
-        if self.linker is not None:
-            for t in tracks:
-                self.linker.assign(t)
-        if self.plates is not None and ended:
-            self.plates.forget([t.track_id for t in ended])
         t4 = time.perf_counter()
         self.timings = {"detect_ms": (t1 - t0) * 1000, "track_ms": (t2 - t1) * 1000,
                         "plates_ms": (t3 - t2) * 1000, "attrs_ms": (t4 - t3) * 1000, "total_ms": (t4 - t0) * 1000}

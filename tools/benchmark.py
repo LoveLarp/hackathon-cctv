@@ -2,10 +2,10 @@
 
     /home/aibar/hackathon-cctv/.venv/bin/python tools/benchmark.py [--cameras 1,2,4,8] [--seconds 30]
         [--video tools/samples/parking_lot_cctv.mp4] [--infer-size 416] [--workers 2] [--fps-cap 8]
-        [--plates] [--attributes] [--motion-gate] [--cpu-budget 100]
+        [--attributes] [--motion-gate] [--cpu-budget 100]
 
 Prints, per camera count: processed fps per camera, total fps, process CPU % (of the whole machine
-and in "cores"), RSS memory, mean detector latency. By default the motion gate is off and plates /
+and in "cores"), RSS memory, mean detector latency. By default the motion gate is off and
 attributes are off, so the numbers are the raw detector+tracker capacity.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ def pick_video(arg: str | None) -> str:
 def run(n: int, a, detector: Detector) -> dict:
     cm = CameraManager()
     eng = Engine(cm, zones_for=lambda cid: [], workers=a.workers, cpu_budget_pct=a.cpu_budget,
-                 detector=detector, motion_gate=a.motion_gate, plates=a.plates, attributes=a.attributes)
+                 detector=detector, motion_gate=a.motion_gate, attributes=a.attributes)
     for i in range(1, n + 1):
         cm.add({"id": i, "source_type": "file", "url": a.video, "fps_cap": a.fps_cap, "infer_size": a.infer_size,
                 "enabled": True, "options": {"loop": True, "realtime": True, "start_s": (i * 3.7) % 20}})
@@ -78,14 +78,13 @@ def main() -> None:
     ap.add_argument("--workers", type=int, default=1)
     ap.add_argument("--fps-cap", type=float, default=8)
     ap.add_argument("--cpu-budget", type=float, default=100)
-    ap.add_argument("--plates", action="store_true")
     ap.add_argument("--attributes", action="store_true")
     ap.add_argument("--motion-gate", action="store_true")
     a = ap.parse_args()
     a.video = pick_video(a.video)
     det = Detector.shared(streams=a.workers)
     print(f"video={a.video}  backend={det.backend} model={det.model_path}")
-    print(f"infer_size={a.infer_size} workers={a.workers} fps_cap={a.fps_cap} plates={a.plates} "
+    print(f"infer_size={a.infer_size} workers={a.workers} fps_cap={a.fps_cap} "
           f"attributes={a.attributes} motion_gate={a.motion_gate} cpu={os.cpu_count()} cores\n")
     print(f"{'cams':>4} {'fps/cam (each)':<34} {'total':>6} {'cpu%':>6} {'cores':>6} {'rss MB':>7} {'det ms':>7}")
     for n in [int(x) for x in a.cameras.split(",") if x.strip()]:

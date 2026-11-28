@@ -5,7 +5,7 @@ import numpy as np
 
 from engine import drawing, snapshots
 from engine.pipeline import roi_for
-from engine.types import Frame, PlateRead, Track, TrackUpdate, VehicleClass, Zone
+from engine.types import Frame, Track, TrackUpdate, VehicleClass, Zone
 
 ZONES = [
     Zone(1, 1, "yellow_1_4", "A", [(10, 10), (200, 10), (200, 60), (10, 60)]),
@@ -19,7 +19,6 @@ ZONES = [
 def _track():
     t = Track(camera_id=1, track_id=3, bbox=(20, 150, 80, 220), cls=VehicleClass.car, conf=0.9,
               first_ts=0, last_ts=10, speed_px_s=0, stationary_since=2.0)
-    t.plate = PlateRead("123ABC02", 0.9, True, np.full((12, 40, 3), 200, np.uint8))
     return t
 
 
@@ -77,12 +76,12 @@ def test_snapshot_save_and_prune(tmp_path):
     img = np.full((240, 320, 3), 90, np.uint8)
     upd = TrackUpdate(Frame(1, time.time(), img, 1), [_track()], [])
     res = snapshots.save(upd, _track(), ZONES[3], ZONES, tmp_path, "s1")
-    assert set(res) == {"frame", "car", "plate"} and all(os.path.exists(p) for p in res.values())
+    assert set(res) == {"frame", "car"} and all(os.path.exists(p) for p in res.values())
     files = snapshots.save_snapshot(img, time.time() - 30 * 86400, 1, "zone_enter", ZONES, _track(), base_dir=tmp_path)
     assert os.path.exists(files.frame_path) and files.rel["frame"].count("/") == 3
     snapshots.save_snapshot(img, time.time(), 1, "zone_exit", ZONES, None, base_dir=tmp_path)
     removed = snapshots.prune(14, base_dir=tmp_path)
-    assert removed == 3
+    assert removed == 2      # the old frame + car crop
     assert not os.path.exists(files.frame_path)
 
 

@@ -39,10 +39,12 @@ async function submit(): Promise<void> {
   <div class="auth">
     <form class="box" novalidate @submit.prevent="submit">
       <div class="head">
-        <p class="kicker">{{ t('login.place') }}</p>
         <LangPicker />
       </div>
-      <h1>{{ t('login.title') }}</h1>
+      <div>
+        <p class="kicker">{{ t('login.place') }}</p>
+        <h1>{{ t('login.title') }}</h1>
+      </div>
       <label class="field">
         <span>{{ t('login.username') }}</span>
         <input v-model="username" class="input" autocomplete="username" autofocus />
@@ -82,9 +84,8 @@ async function submit(): Promise<void> {
 .head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  margin: -8px -8px -4px 0;
 }
 .kicker {
   font-size: var(--fs-s);

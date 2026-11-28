@@ -3,21 +3,20 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
-import type { Violation, ViolationStatus } from '../api/types'
+import type { Category, Violation, ViolationStatus } from '../api/types'
 import { useLive } from '../stores/live'
 import { useSession } from '../stores/session'
 import { useToast } from '../stores/toast'
 import { errorText, useAsync } from '../lib/useAsync'
-import { formatClock, formatDateTime, formatKzt, formatTime, groupDigits } from '../lib/format'
+import { formatDateTime, formatKzt, formatTime, groupDigits } from '../lib/format'
 import { useWords } from '../lib/words'
-import { isValidPlate, normalizePlate } from '../lib/plate'
 import StateBlock from '../components/StateBlock.vue'
-import PlateText from '../components/PlateText.vue'
 import ZoneSwatch from '../components/ZoneSwatch.vue'
 import Icon from '../components/Icon.vue'
 
 // What a camera cannot know (ПДД: boarding, loading, a forced stop...) is why every case is reviewed.
 const rejectReasons = ['passengers', 'loading', 'forced_stop', 'emergency', 'police', 'false_detection', 'other'] as const
+const categories: Category[] = ['taxi', 'route', 'municipal', 'emergency', 'subscriber', 'resident', 'disabled', 'staff']
 
 const live = useLive()
 const s = useSession()
@@ -29,15 +28,9 @@ const { describe, zoneCode, duration, en } = useWords()
 
 const status = ref<ViolationStatus | ''>('pending')
 const cameraId = ref<number | ''>('')
-const plateQ = ref('')
-const q = useAsync(() => api.violations({ status: status.value || undefined, camera_id: cameraId.value || undefined, plate: plateQ.value || undefined }))
+const q = useAsync(() => api.violations({ status: status.value || undefined, camera_id: cameraId.value || undefined }))
 const settings = useAsync(() => api.settings())
-let debounce: number | undefined
 watch([status, cameraId], () => void q.run())
-watch(plateQ, () => {
-  window.clearTimeout(debounce)
-  debounce = window.setTimeout(() => void q.run(), 300)
-})
 watch(() => live.violationTick, () => void q.run())
 
 const items = computed(() => q.data.value?.items ?? [])
@@ -49,7 +42,6 @@ watch(items, (list) => {
 })
 watch(selectedId, (id) => {
   rejecting.value = false
-  editingPlate.value = false
   if (id && Number(route.query.id) !== id) void router.replace({ query: { ...route.query, id } })
 })
 
@@ -64,9 +56,6 @@ const busy = ref(false)
 const rejecting = ref(false)
 const reason = ref<string>('')
 const reasonText = ref('')
-const editingPlate = ref(false)
-const plateDraft = ref('')
-const plateErr = computed(() => (plateDraft.value && !isValidPlate(normalizePlate(plateDraft.value)) ? t('plate.invalid') : null))
 
 function replace(v: Violation): void {
   if (!q.data.value) return
@@ -85,11 +74,11 @@ function advanceFrom(id: number): void {
 
 async function confirm(): Promise<void> {
   const v = current.value
-  if (!v || v.status !== 'pending' || v.plate === 'NA') return
+  if (!v || v.status !== 'pending' || busy.value) return
   busy.value = true
   try {
     replace(await api.confirmViolation(v.id))
-    toast.push(t('yl.confirmed_toast', { plate: v.plate }), 'ok')
+    toast.push(t('yl.confirmed_toast', { what: `${zoneCode(v.zone_kind)} · ${describe(v)}` }), 'ok')
     advanceFrom(v.id)
   } catch (e) {
     toast.push(errorText(e), 'due')
@@ -115,23 +104,19 @@ async function reject(): Promise<void> {
     busy.value = false
   }
 }
-async function savePlate(): Promise<void> {
+async function setCategory(ev: Event): Promise<void> {
   const v = current.value
-  if (!v || plateErr.value || !plateDraft.value) return
+  if (!v) return
+  const val = (ev.target as HTMLSelectElement).value as Category | ''
   busy.value = true
   try {
-    replace(await api.setViolationPlate(v.id, normalizePlate(plateDraft.value)))
-    editingPlate.value = false
-    toast.push(t('plate.saved'), 'ok')
+    replace(await api.setViolationCategory(v.id, val || null))
+    toast.push(t('cat.saved'), 'ok')
   } catch (e) {
     toast.push(errorText(e), 'due')
   } finally {
     busy.value = false
   }
-}
-function startPlateEdit(): void {
-  plateDraft.value = current.value?.plate === 'NA' ? '' : current.value?.plate ?? ''
-  editingPlate.value = true
 }
 
 function reasonLabel(r: string | null): string {
@@ -149,7 +134,6 @@ function onKey(e: KeyboardEvent): void {
   else if (!s.canAct || current.value?.status !== 'pending') return
   else if (k === 'c') void confirm()
   else if (k === 'r') rejecting.value = true
-  else if (k === 'p') startPlateEdit()
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
@@ -168,14 +152,15 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
   { key: 'rejected', label: 'enum.vstatus.rejected' },
   { key: '', label: 'common.all' },
 ]
+const shot = (v: Violation) => v.snapshot_ids[1] ?? v.snapshot_ids[0]
 </script>
 
 <template>
   <div class="page vq">
     <div class="page-head">
       <h1>{{ t('yl.title') }}</h1>
-      <a class="btn" :href="api.violationsExportUrl({ status: status || undefined }, s.lang)" target="_blank" rel="noopener">
-        <Icon name="download" :size="16" />{{ t('common.export_csv') }}
+      <a class="btn btn-s" :href="api.violationsExportUrl({ status: status || undefined }, s.lang)" target="_blank" rel="noopener">
+        <Icon name="download" :size="14" />{{ t('common.export_csv') }}
       </a>
     </div>
 
@@ -186,13 +171,10 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
             {{ t(tb.label) }}<span v-if="tb.key === 'pending'" class="num muted cnt">{{ live.pending.length }}</span>
           </button>
         </div>
-        <div class="filters">
-          <select v-model="cameraId" class="select" :aria-label="t('common.camera')">
-            <option value="">{{ t('common.all_cameras') }}</option>
-            <option v-for="c in live.cameras.filter((x) => x.modules.includes('yellow_line'))" :key="c.id" :value="c.id">{{ c.name }}</option>
-          </select>
-          <input v-model="plateQ" class="input" type="search" :placeholder="t('common.plate_search')" />
-        </div>
+        <select v-model="cameraId" class="select" :aria-label="t('common.camera')">
+          <option value="">{{ t('common.all_cameras') }}</option>
+          <option v-for="c in live.cameras.filter((x) => x.modules.includes('yellow_line'))" :key="c.id" :value="c.id">{{ c.name }}</option>
+        </select>
         <StateBlock
           :loading="q.loading.value && !q.data.value"
           :error="q.error.value"
@@ -201,28 +183,19 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
           :empty-text="status === 'pending' ? t('yl.queue_empty_text') : undefined"
           @retry="q.run()"
         >
-          <ul class="vlist" role="listbox" :aria-label="t('yl.title')">
+          <ul class="vlist" role="listbox" :aria-label="t('yl.title')" :title="t('yl.k_list')">
             <li v-for="v in items" :key="v.id" role="option" :aria-selected="v.id === selectedId">
               <button type="button" class="vrow" :class="{ sel: v.id === selectedId }" @click="selectedId = v.id">
-                <img :src="api.photoUrl(v.snapshot_ids[1] ?? v.snapshot_ids[0], 'car')" alt="" class="thumb" loading="lazy" />
+                <img :src="api.photoUrl(shot(v), 'car')" alt="" class="thumb" loading="lazy" />
                 <span class="vmain">
-                  <span class="line1">
-                    <PlateText :plate="v.plate" size="s" />
-                    <span v-if="v.repeat" class="chip due plain">{{ t('yl.repeat') }}</span>
-                    <span v-if="v.status !== 'pending'" class="chip" :class="v.status === 'confirmed' ? 'ok' : 'off'">{{ en('vstatus', v.status) }}</span>
-                  </span>
-                  <span class="line2 small">
-                    <ZoneSwatch :kind="v.zone_kind" :width="24" />
-                    <b class="num">{{ zoneCode(v.zone_kind) }}</b>
-                    <span class="muted ell">{{ live.byId.get(v.camera_id)?.name }}</span>
-                  </span>
-                  <span class="line3 small muted num">{{ formatDateTime(v.flagged_ts) }} · {{ duration(v.duration_s) }}</span>
+                  <span class="line1"><b class="num">{{ zoneCode(v.zone_kind) }}</b> <span class="ell">{{ live.byId.get(v.camera_id)?.name }}</span></span>
+                  <span class="small">{{ describe(v) }} · {{ duration(v.duration_s) }}</span>
+                  <span class="small muted num">{{ formatDateTime(v.flagged_ts) }}<template v-if="v.status !== 'pending'"> · {{ en('vstatus', v.status) }}</template></span>
                 </span>
               </button>
             </li>
           </ul>
         </StateBlock>
-        <p class="small muted keyhint"><kbd>J</kbd> <kbd>K</kbd> {{ t('yl.k_move') }} · <kbd>C</kbd> {{ t('yl.confirm') }} · <kbd>R</kbd> {{ t('yl.reject') }} · <kbd>P</kbd> {{ t('plate.edit') }}</p>
       </section>
 
       <section class="review" :aria-label="t('yl.review')">
@@ -230,75 +203,57 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
         <template v-else>
           <header class="rhead">
             <div>
-              <p class="small muted">#{{ current.id }} · {{ live.byId.get(current.camera_id)?.name }} · {{ live.byId.get(current.camera_id)?.location }}</p>
               <h2 class="zone-title">
                 <ZoneSwatch :kind="current.zone_kind" :width="40" />
                 <span class="num">{{ zoneCode(current.zone_kind) }}</span>
                 <span>{{ t(`yl.rule_${current.zone_kind}`) }}</span>
               </h2>
-              <p class="small muted">{{ current.zone_label }}</p>
+              <p class="small muted">{{ live.byId.get(current.camera_id)?.name }} · {{ live.byId.get(current.camera_id)?.location }}</p>
             </div>
-            <a class="btn btn-s" :href="api.evidenceUrl(current.id, s.lang)" target="_blank" rel="noopener"><Icon name="pdf" :size="14" />{{ t('yl.evidence_pdf') }}</a>
+            <a class="btn btn-s btn-quiet" :href="api.evidenceUrl(current.id, s.lang)" target="_blank" rel="noopener"><Icon name="pdf" :size="14" />{{ t('yl.evidence_pdf') }}</a>
           </header>
 
           <div class="shots">
             <figure>
               <img :src="api.photoUrl(current.snapshot_ids[0], 'frame')" alt="" />
-              <figcaption class="small"><b>{{ t('yl.before') }}</b> <span class="num muted">{{ formatTime(current.started_ts, true) }}</span></figcaption>
+              <figcaption class="small">{{ t('yl.before') }} <b class="num">{{ formatTime(current.started_ts, true) }}</b></figcaption>
             </figure>
             <figure>
-              <img :src="api.photoUrl(current.snapshot_ids[1] ?? current.snapshot_ids[0], 'frame')" alt="" />
-              <figcaption class="small"><b>{{ t('yl.after') }}</b> <span class="num muted">{{ formatTime(current.flagged_ts, true) }}</span></figcaption>
+              <img :src="api.photoUrl(shot(current), 'frame')" alt="" />
+              <figcaption class="small">{{ t('yl.after') }} <b class="num">{{ formatTime(current.flagged_ts, true) }}</b></figcaption>
             </figure>
           </div>
 
           <div class="facts">
-            <div class="who">
-              <div class="crops">
-                <img :src="api.photoUrl(current.snapshot_ids[1] ?? current.snapshot_ids[0], 'car')" alt="" class="carcrop" />
-                <img :src="api.photoUrl(current.snapshot_ids[1] ?? current.snapshot_ids[0], 'plate')" alt="" class="platecrop" />
-              </div>
-              <div class="plate-line">
-                <PlateText :plate="current.plate" size="l" />
-                <span v-if="current.plate !== 'NA'" class="small muted num">{{ t('plate.conf', { n: Math.round(current.plate_conf * 100) }) }}</span>
-                <button v-if="s.canAct && !editingPlate" type="button" class="btn btn-s" @click="startPlateEdit"><Icon name="edit" :size="14" />{{ t('plate.edit') }}</button>
-              </div>
-              <p v-if="current.plate === 'NA' && !editingPlate" class="na-note">{{ t('plate.na_review') }}</p>
-              <form v-if="editingPlate" class="pedit" @submit.prevent="savePlate">
-                <input v-model="plateDraft" class="input plate-input" :placeholder="t('plate.placeholder')" :aria-invalid="!!plateErr" autofocus />
-                <button class="btn btn-primary btn-s" type="submit" :disabled="busy || !plateDraft || !!plateErr">{{ t('common.save') }}</button>
-                <button class="btn btn-quiet btn-s" type="button" @click="editingPlate = false">{{ t('common.cancel') }}</button>
-                <span v-if="plateErr" class="err-text">{{ plateErr }}</span>
-              </form>
+            <img :src="api.photoUrl(shot(current), 'car')" alt="" class="carcrop" />
+            <div class="fact-text">
+              <p class="stood">{{ t('yl.stood_of', { d: duration(current.duration_s), l: duration(limitOf(current)) }) }}</p>
               <p class="desc">{{ describe(current) }}</p>
+              <p class="small muted">{{ current.ended_ts ? t('yl.left_at', { t: formatTime(current.ended_ts) }) : t('yl.left_still') }}</p>
+              <label v-if="s.canAct" class="cat small">
+                <span class="muted">{{ t('cat.label') }}</span>
+                <select class="select" :value="current.category ?? ''" :disabled="busy" @change="setCategory">
+                  <option value="">{{ t('cat.none') }}</option>
+                  <option v-for="c in categories" :key="c" :value="c">{{ t(`enum.category.${c}`) }}</option>
+                </select>
+              </label>
             </div>
-
-            <dl class="kv num">
-              <div><dt>{{ t('yl.started') }}</dt><dd>{{ formatDateTime(current.started_ts, true) }}</dd></div>
-              <div><dt>{{ t('yl.flagged') }}</dt><dd>{{ formatDateTime(current.flagged_ts, true) }}</dd></div>
-              <div><dt>{{ t('yl.ended') }}</dt><dd>{{ current.ended_ts ? formatDateTime(current.ended_ts, true) : t('yl.still_there') }}</dd></div>
-              <div><dt>{{ t('yl.limit') }}</dt><dd>{{ formatClock(limitOf(current)) }}</dd></div>
-              <div class="big"><dt>{{ t('yl.duration') }}</dt><dd>{{ formatClock(current.duration_s) }}</dd></div>
-              <div class="fine">
-                <dt>{{ t('yl.fine_ref') }}</dt>
-                <dd>
-                  <b>{{ formatKzt(current.fine_kzt) }}</b>
-                  <span class="small muted">{{ current.fine_mrp }} {{ t('yl.mrp') }} × {{ groupDigits(mrp) }} ₸<template v-if="current.repeat"> · {{ t('yl.repeat_year') }}</template></span>
-                </dd>
-              </div>
-            </dl>
+            <div class="fine">
+              <span class="small muted">{{ t('yl.fine_ref') }}</span>
+              <b class="num">{{ formatKzt(current.fine_kzt) }}</b>
+              <span class="small muted num">{{ current.fine_mrp }} {{ t('yl.mrp') }} × {{ groupDigits(mrp) }} ₸</span>
+            </div>
           </div>
           <p class="small muted legal">{{ t('yl.legal_note') }}</p>
 
           <footer v-if="current.status === 'pending' && s.canAct" class="decide">
             <template v-if="!rejecting">
-              <button class="btn btn-primary big-btn" type="button" :disabled="busy || current.plate === 'NA'" @click="confirm">
-                <Icon name="check" :size="16" />{{ t('yl.confirm') }} <kbd>C</kbd>
+              <button class="btn btn-primary big-btn" type="button" :disabled="busy" :title="t('yl.k_key', { k: 'C' })" @click="confirm">
+                <Icon name="check" :size="16" />{{ t('yl.confirm') }}
               </button>
-              <button class="btn big-btn" type="button" :disabled="busy" @click="rejecting = true">
-                <Icon name="x" :size="16" />{{ t('yl.reject') }} <kbd>R</kbd>
+              <button class="btn big-btn" type="button" :disabled="busy" :title="t('yl.k_key', { k: 'R' })" @click="rejecting = true">
+                <Icon name="x" :size="16" />{{ t('yl.reject') }}
               </button>
-              <span v-if="current.plate === 'NA'" class="small due-text">{{ t('yl.need_plate') }}</span>
             </template>
             <form v-else class="reject" @submit.prevent="reject">
               <p class="label">{{ t('yl.reject_why') }}</p>
@@ -315,7 +270,7 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
             </form>
           </footer>
           <footer v-else-if="current.status !== 'pending'" class="decided">
-            <span class="chip" :class="current.status === 'confirmed' ? 'ok' : 'off'">{{ en('vstatus', current.status) }}</span>
+            <b :class="current.status === 'confirmed' ? 'ok-text' : 'muted'">{{ en('vstatus', current.status) }}</b>
             <span v-if="current.reject_reason" class="muted">{{ reasonLabel(current.reject_reason) }}</span>
           </footer>
         </template>
@@ -345,11 +300,6 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
 }
 .cnt {
   margin-left: 5px;
-}
-.filters {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
 }
 .vlist {
   list-style: none;
@@ -393,8 +343,7 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
   gap: 3px;
   min-width: 0;
 }
-.line1,
-.line2 {
+.line1 {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -406,9 +355,6 @@ const tabs: { key: ViolationStatus | ''; label: string }[] = [
   white-space: nowrap;
   min-width: 0;
   flex: 1;
-}
-.keyhint {
-  margin-top: 2px;
 }
 .review {
   min-width: 0;
@@ -456,80 +402,56 @@ figcaption {
 }
 .facts {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 140px minmax(0, 1fr) auto;
   gap: 16px;
+  align-items: start;
   margin-top: 14px;
-}
-.crops {
-  display: flex;
-  gap: 8px;
-  align-items: flex-end;
-  margin-bottom: 10px;
 }
 .carcrop {
   width: 140px;
   aspect-ratio: 4 / 3;
   object-fit: cover;
   border-radius: var(--r-s);
+  background: var(--sunken);
 }
-.platecrop {
-  width: 160px;
-  border-radius: var(--r-s);
-}
-.plate-line {
+.fact-text {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
-.na-note {
-  margin-top: 6px;
-  color: var(--due);
-  font-weight: 600;
-}
-.pedit {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 8px;
-  align-items: center;
-}
-.plate-input {
-  width: 170px;
-  font-family: var(--font-plate);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.stood {
+  font-size: var(--fs-xl);
+  font-weight: 700;
+  line-height: 1.25;
 }
 .desc {
-  margin-top: 8px;
   font-size: var(--fs-l);
   color: var(--ink-2);
 }
-.kv {
-  margin: 0;
-}
-.kv div {
+.cat {
   display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--line);
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
 }
-.kv dt {
-  color: var(--muted);
+.cat .select {
+  width: auto;
 }
-.kv dd {
-  margin: 0;
-  text-align: right;
-}
-.kv .big dd {
-  font-size: var(--fs-xl);
-  font-weight: 700;
-}
-.fine dd {
+.fine {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
+  gap: 2px;
+  padding: 10px 14px;
+  border-radius: var(--r-s);
+  background: var(--sunken);
+}
+.fine b {
+  font-size: var(--fs-xl);
+}
+.ok-text {
+  color: var(--ok);
 }
 .legal {
   margin-top: 10px;
@@ -557,9 +479,6 @@ figcaption {
 .big-btn {
   min-height: 40px;
   padding: 0 18px;
-}
-.due-text {
-  color: var(--due);
 }
 .reject {
   display: flex;
@@ -592,7 +511,14 @@ figcaption {
 }
 @media (max-width: 1100px) {
   .facts {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 120px minmax(0, 1fr);
+  }
+  .carcrop {
+    width: 120px;
+  }
+  .fine {
+    grid-column: 1 / -1;
+    align-items: flex-start;
   }
 }
 @media (max-width: 860px) {

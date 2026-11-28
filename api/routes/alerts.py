@@ -13,7 +13,7 @@ from ..models import AlertChannel, AlertEvent, AlertRule
 router = APIRouter(prefix="/api", tags=["alerts"])
 
 CHANNEL_TYPES = ("telegram", "webhook", "mqtt")
-EVENT_TYPES = ("violation_candidate", "lot_almost_full", "plate_blacklisted", "camera_offline", "camera_online",
+EVENT_TYPES = ("violation_candidate", "lot_almost_full", "camera_offline", "camera_online",
                "session_open", "session_close", "space_occupied", "space_freed", "zone_enter", "zone_exit",
                "stationary", "gate_cross")
 SECRET_KEYS = ("bot_token", "password", "secret")

@@ -5,7 +5,6 @@ LANGS = ("kk", "ru", "en")
 
 _T: dict[str, dict[str, str]] = {
     # common
-    "plate": {"kk": "Нөмір", "ru": "Номер", "en": "Plate"},
     "vehicle": {"kk": "Көлік", "ru": "Транспортное средство", "en": "Vehicle"},
     "camera": {"kk": "Камера", "ru": "Камера", "en": "Camera"},
     "status": {"kk": "Күйі", "ru": "Статус", "en": "Status"},
@@ -25,12 +24,10 @@ _T: dict[str, dict[str, str]] = {
     "yl.ended": {"kk": "Аяқталды", "ru": "Окончание", "en": "Ended"},
     "yl.limit": {"kk": "Рұқсат етілген уақыт", "ru": "Допустимое время", "en": "Allowed time"},
     "yl.fine_ref": {"kk": "Айыппұл (анықтама)", "ru": "Штраф (справочно)", "en": "Fine (reference)"},
-    "yl.repeat": {"kk": "Бір жыл ішінде қайталану", "ru": "Повторно в течение года", "en": "Repeat within a year"},
     "yl.reject_reason": {"kk": "Қабылдамау себебі", "ru": "Причина отклонения", "en": "Reject reason"},
     "yl.description": {"kk": "Сипаттама", "ru": "Описание", "en": "Description"},
     "yl.photo_start": {"kk": "Тоқтаудың басы", "ru": "Начало остановки", "en": "Stop started"},
     "yl.photo_flag": {"kk": "Шектен асқан сәт", "ru": "Превышение лимита", "en": "Limit exceeded"},
-    "yl.photo_plate": {"kk": "Нөмір", "ru": "Номер", "en": "Plate"},
     "yl.candidate_note": {
         "kk": "үміткер, оператордың растауын қажет етеді",
         "ru": "кандидат, требует подтверждения оператора",
@@ -133,11 +130,14 @@ _T: dict[str, dict[str, str]] = {
     "enum.sstate.grace": {"kk": "тегін кезең", "ru": "бесплатный период", "en": "grace"},
     "enum.sstate.billable": {"kk": "ақылы", "ru": "платно", "en": "billable"},
     "enum.sstate.closed": {"kk": "жабық", "ru": "закрыта", "en": "closed"},
+    "enum.category.taxi": {"kk": "такси", "ru": "такси", "en": "taxi"},
+    "enum.category.route": {"kk": "маршрут көлігі", "ru": "маршрутный транспорт", "en": "route transport"},
+    "enum.category.municipal": {"kk": "коммуналдық қызмет", "ru": "коммунальная служба", "en": "municipal"},
+    "enum.category.emergency": {"kk": "жедел қызмет", "ru": "экстренная служба", "en": "emergency"},
     "enum.category.subscriber": {"kk": "абонемент", "ru": "абонент", "en": "subscriber"},
     "enum.category.resident": {"kk": "тұрғын", "ru": "житель", "en": "resident"},
     "enum.category.disabled": {"kk": "мүгедектігі бар адам", "ru": "инвалид", "en": "disabled"},
     "enum.category.staff": {"kk": "қызметкер", "ru": "сотрудник", "en": "staff"},
-    "enum.category.blacklist": {"kk": "қара тізім", "ru": "чёрный список", "en": "blacklist"},
 }
 
 

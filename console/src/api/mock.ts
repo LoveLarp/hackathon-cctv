@@ -8,19 +8,18 @@ import type { Api, LiveSocket } from './contract'
 import { ApiError } from './contract'
 import { Emitter } from './emitter'
 import {
-  FRAME_H, FRAME_W, carStill, frameStill, paintScene, plateStill, sceneFirstFrame,
+  FRAME_H, FRAME_W, carStill, frameStill, paintScene, sceneFirstFrame,
   type SceneCar, type SceneKind,
 } from './frames'
 import {
-  bus, carPool, presets, seedCameras, seedChannels, seedPlates, seedRules, seedSettings, seedTariff, seedUsers, seedZones,
+  bus, carPool, presets, seedCameras, seedCategories, seedChannels, seedRules, seedSettings, seedTariff, seedUsers, seedZones,
   type SeedCar,
 } from './mockData'
 import type {
-  AlertRecord, ApiKey, Camera, CameraInput, EventDTO, Lang, ModuleName, PlateEntry, SessionDTO, Snapshot,
+  AlertRecord, ApiKey, Camera, CameraInput, EventDTO, Category, Lang, ModuleName, SessionDTO, Snapshot,
   SnapshotReason, TestEvent, TestJob, TimerState, TrackDTO, User, Violation, WsMessages, WsType, YellowKind, YlTimer, Zone,
 } from './types'
 import { estimateAmount } from '../lib/tariff'
-import { isValidPlate, normalizePlate } from '../lib/plate'
 import { formatClock, formatDateTime, formatKzt } from '../lib/format'
 import kk from '../i18n/kk.json'
 import ru from '../i18n/ru.json'
@@ -93,7 +92,7 @@ const cars = new Map<number, SimCar[]>()
 const violations: Violation[] = []
 const sessions: SessionDTO[] = []
 const snaps: SnapMeta[] = []
-let plates: PlateEntry[] = empty ? [] : seedPlates()
+const categories: Map<string, Category> = empty ? new Map() : seedCategories()
 let users: User[] = seedUsers()
 let apiKeys: ApiKey[] = [{ id: 1, name: 'Табло интеграциясы', scope: 'read', created_ts: now() - 86400 * 20, last_used_ts: now() - 340 }]
 let tariff = seedTariff()
@@ -126,8 +125,8 @@ function limitFor(z: Zone): number {
   return settings.yl.grace_1_17
 }
 
-function category(plate: string): PlateEntry['category'] | null {
-  return plates.find((p) => p.plate === plate)?.category ?? null
+function category(key: string): Category | null {
+  return categories.get(key) ?? null
 }
 
 function centroid(poly: [number, number][]): [number, number] {
@@ -165,15 +164,15 @@ function laneCar(cid: number, dir: 1 | -1, x?: number): SimCar {
 
 function inUse(): Set<string> {
   const s = new Set<string>()
-  for (const list of cars.values()) for (const c of list) s.add(c.car.plate)
+  for (const list of cars.values()) for (const c of list) s.add(c.car.key)
   return s
 }
 
 function freeCar(_cid: number): SeedCar {
   const used = inUse()
-  const free = carPool.filter((c) => !used.has(c.plate))
+  const free = carPool.filter((c) => !used.has(c.key))
   if (!free.length || rnd() < 0.06) {
-    return { plate: 'NA', cls: 'car', body: pick(['sedan', 'hatchback', 'suv'] as const), colour: pick(['grey', 'white', 'silver'] as const) }
+    return { key: 'anon', cls: 'car', body: pick(['sedan', 'hatchback', 'suv'] as const), colour: pick(['grey', 'white', 'silver'] as const) }
   }
   return pick(free)
 }
@@ -182,7 +181,7 @@ function parked(cid: number, z: Zone, car: SeedCar, stationary: number, opts: Pa
   return {
     track_id: nextTrack(cid), car, bbox: bboxIn(z, scenes.get(cid)!, car.cls, opts.leaveAfter ? 0.45 : 0.5),
     mode: 'parked', vx: 0, zoneId: z.id, stationary_s: stationary, frozen: false,
-    exempt: car.cls === 'bus' || ['taxi', 'route', 'municipal', 'emergency'].includes(category(car.plate) ?? ''),
+    exempt: car.cls === 'bus' || ['taxi', 'route', 'municipal', 'emergency'].includes(category(car.key) ?? ''),
     leaveAfter: 0, violationId: null, sessionId: null, ...opts,
   }
 }
@@ -193,20 +192,15 @@ function addSnap(camera_id: number, ts: number, reason: SnapshotReason, c: { tra
   return id
 }
 
-function fineFor(plate: string, ts: number): { repeat: boolean; mrp: number } {
-  const repeat = plate !== 'NA' && violations.some((v) => v.plate === plate && v.status === 'confirmed' && ts - v.flagged_ts < 365 * 86400)
-  return { repeat, mrp: repeat ? 10 : 5 }
-}
-
 function makeViolation(cid: number, z: Zone, c: Pick<SimCar, 'track_id' | 'car' | 'bbox'>, started: number, flagged: number, status: Violation['status'] = 'pending', ended: number | null = null, reason: string | null = null): Violation {
   const s1 = addSnap(cid, started, 'violation_start', c, z.id, 'yellow_line')
   const s2 = addSnap(cid, flagged, 'violation', c, z.id, 'yellow_line')
-  const { repeat, mrp } = fineFor(c.car.plate, flagged)
+  const mrp = 5
   const v: Violation = {
     id: ++violationSeq, camera_id: cid, zone_id: z.id, zone_kind: z.kind as YellowKind, zone_label: z.label,
-    track_id: c.track_id, plate: c.car.plate, plate_conf: c.car.plate === 'NA' ? 0 : 0.86 + rnd() * 0.13,
+    track_id: c.track_id,
     cls: c.car.cls, body: c.car.body, colour: c.car.colour, started_ts: started, flagged_ts: flagged, ended_ts: ended,
-    duration_s: (ended ?? flagged) - started, status, reject_reason: reason, repeat, fine_mrp: mrp,
+    duration_s: (ended ?? flagged) - started, status, reject_reason: reason, category: category(c.car.key), fine_mrp: mrp,
     fine_kzt: mrp * settings.mrp_kzt, snapshot_ids: [s1, s2],
   }
   violations.push(v)
@@ -216,10 +210,10 @@ function makeViolation(cid: number, z: Zone, c: Pick<SimCar, 'track_id' | 'car' 
 function openSession(cid: number, z: Zone, c: SimCar, entry: number): SessionDTO {
   const snap = addSnap(cid, entry, 'space_occupied', c, z.id, 'parking')
   const s: SessionDTO = {
-    id: ++sessionSeq, plate: c.car.plate, plate_conf: c.car.plate === 'NA' ? 0 : 0.9 + rnd() * 0.09,
+    id: ++sessionSeq,
     cls: c.car.cls, body: c.car.body, colour: c.car.colour, space_zone_id: z.id, space_label: z.label, camera_id: cid,
-    entry_ts: entry, exit_ts: null, duration_s: 0, state: 'grace', category: category(c.car.plate), amount_kzt: 0,
-    entry_snapshot_id: snap, exit_snapshot_id: null, global_id: c.car.plate === 'NA' ? null : `g-${c.car.plate}`,
+    entry_ts: entry, exit_ts: null, duration_s: 0, state: 'grace', category: category(c.car.key), amount_kzt: 0,
+    entry_snapshot_id: snap, exit_snapshot_id: null,
     space_snapshot_id: snap, track_id: c.track_id, closed_by: null,
   }
   refreshSession(s, entry)
@@ -249,9 +243,8 @@ function seedWorld(): void {
   if (empty) return
   const t = now()
   const zs = (cid: number, kind?: Zone['kind']) => camZones(cid).filter((z) => !kind || z.kind === kind)
-  const pool = (p: string) => carPool.find((c) => c.plate === p)!
+  const pool = (p: string) => carPool.find((c) => c.key === p)!
 
-  // Past: an old confirmed violation so 777KZA01 counts as a repeat offender.
   const z110 = zs(1, 'yellow_1_10')[0]
   const z14 = zs(1, 'yellow_1_4')[0]
   const z117 = zs(2, 'yellow_1_17')[0]
@@ -264,10 +257,10 @@ function seedWorld(): void {
 
   // Three days of decided violations, then today's queue.
   const reasons = ['passengers', 'loading', 'forced_stop', 'false_detection']
-  const queuePlates = new Set(['630BEX20', '114MMX20', '777KZA01', '045HMA20'])
+  const queueCars = new Set(['630BEX20', '114MMX20', '777KZA01', '045HMA20'])
   for (let i = 0; i < 16; i++) {
     const z = pick(yz)
-    const car = pick(carPool.filter((c) => c.cls === 'car' && !queuePlates.has(c.plate)))
+    const car = pick(carPool.filter((c) => c.cls === 'car' && !queueCars.has(c.key)))
     const flagged = t - 3 * 86400 + i * (3 * 86400 / 18) + rnd() * 1800
     const started = flagged - limitFor(z) - rnd() * 20
     const rejected = rnd() < 0.25
@@ -276,7 +269,7 @@ function seedWorld(): void {
   const queue: [Zone, SeedCar, number][] = [
     [z3_110, pool('630BEX20'), 3400],
     [z6, pool('114MMX20'), 2700],
-    [z117, { plate: 'NA', cls: 'car', body: 'hatchback', colour: 'grey' }, 1500],
+    [z117, { key: 'anon', cls: 'car', body: 'hatchback', colour: 'grey' }, 1500],
     [z110, pool('777KZA01'), 900],
     [z14, pool('045HMA20'), 480],
   ]
@@ -307,16 +300,16 @@ function seedWorld(): void {
   ])
   const busCar = parked(2, z117, bus, 38, { exempt: true })
   busCar.bbox = bboxIn(z117, 'busstop', 'bus', 0.32)
-  const naCar = parked(2, z117, { plate: 'NA', cls: 'car', body: 'sedan', colour: 'silver' }, 21)
+  const naCar = parked(2, z117, { key: 'anon', cls: 'car', body: 'sedan', colour: 'silver' }, 21)
   naCar.bbox = bboxIn(z117, 'busstop', 'car', 0.78)
   const paused = parked(2, z2_14, pool('387CXP20'), 41, { frozen: true })
   put(2, [busCar, naCar, paused, laneCar(2, -1, 600)])
 
   const c3 = [parked(3, z3_110, pool('512HKM20'), 133), laneCar(3, 1, 120)]
   const sp3 = zs(3, 'space')
-  const occ3: [number, string, number][] = [[0, '419ATK20', 46 * 60], [2, '909XZA20', 6 * 60 + 12], [3, 'NA', 22 * 60]]
-  for (const [i, plate, ago] of occ3) {
-    const car = plate === 'NA' ? { plate: 'NA', cls: 'car' as const, body: 'crossover' as const, colour: 'white' as const } : pool(plate)
+  const occ3: [number, string, number][] = [[0, '419ATK20', 46 * 60], [2, '909XZA20', 6 * 60 + 12], [3, 'anon', 22 * 60]]
+  for (const [i, key, ago] of occ3) {
+    const car = key === 'anon' ? { key: 'anon', cls: 'car' as const, body: 'crossover' as const, colour: 'white' as const } : pool(key)
     const c = parked(3, sp3[i], car, ago)
     openSession(3, sp3[i], c, t - ago)
     c3.push(c)
@@ -330,8 +323,8 @@ function seedWorld(): void {
     [5, '901AOK20', 3 * 3600], [7, '552TTA20', 40 * 60], [8, '137OPA20', 6 * 3600], [9, '688EHH20', 95 * 60],
     [11, '760KEA03', 25 * 60], [12, '095KMA20', 4 * 60], [14, '208POM20', 15 * 60 + 20],
   ]
-  for (const [i, plate, ago] of occ4) {
-    const c = parked(4, sp4[i], pool(plate), ago)
+  for (const [i, key, ago] of occ4) {
+    const c = parked(4, sp4[i], pool(key), ago)
     openSession(4, sp4[i], c, t - ago)
     c4.push(c)
   }
@@ -341,8 +334,8 @@ function seedWorld(): void {
   const sp5 = zs(5, 'space')
   const occ5: [number, string, number][] = [[1, '842XCA20', 3 * 3600 + 900], [3, '333TAX20', 52 * 60]]
   const c5: SimCar[] = []
-  for (const [i, plate, ago] of occ5) {
-    const c = parked(5, sp5[i], pool(plate), ago)
+  for (const [i, key, ago] of occ5) {
+    const c = parked(5, sp5[i], pool(key), ago)
     openSession(5, sp5[i], c, t - ago)
     c5.push(c)
   }
@@ -365,7 +358,7 @@ function seedWorld(): void {
   snaps.sort((a, b) => a.ts - b.ts)
 
   // Alert history
-  const types: AlertRecord['event_type'][] = ['violation_candidate', 'violation_candidate', 'camera_offline', 'lot_almost_full', 'plate_blacklisted']
+  const types: AlertRecord['event_type'][] = ['violation_candidate', 'violation_candidate', 'camera_offline', 'lot_almost_full']
   for (let i = 0; i < 18; i++) {
     const et = pick(types)
     const failed = i === 3 || i === 11
@@ -378,10 +371,9 @@ function seedWorld(): void {
 
 function alertText(et: AlertRecord['event_type']): string {
   switch (et) {
-    case 'violation_candidate': return `1.10 · ${pick(carPool).plate} · ${formatClock(300 + rnd() * 90)}`
+    case 'violation_candidate': return `1.10 · ${Math.round((300 + rnd() * 90) / 60)} min`
     case 'camera_offline': return 'Желтоқсан көш. / Сейфуллин: No route to host'
     case 'lot_almost_full': return 'Әкімдік алдындағы тұрақ: 15/16'
-    default: return '842XCA20 · Әкімдік алдындағы тұрақ'
   }
 }
 
@@ -402,7 +394,7 @@ const attempts = new Map<number, number>([[5, 3]])
 function emitEvent(type: string, cid: number, module: string, c: SimCar | null, zone: Zone | null, data: Record<string, unknown> = {}, snapshot_ids: number[] = []): void {
   const ev: EventDTO = {
     type, camera_id: cid, ts: now(), module, zone_id: zone?.id ?? null, track_id: c?.track_id ?? null,
-    plate: c?.car.plate ?? 'NA', cls: c?.car.cls, body: c?.car.body, colour: c?.car.colour, data, snapshot_ids,
+    cls: c?.car.cls, body: c?.car.body, colour: c?.car.colour, data, snapshot_ids,
   }
   broadcast('event', ev)
 }
@@ -414,10 +406,8 @@ function live(cid: number): boolean {
 
 function trackDTO(cid: number, c: SimCar): TrackDTO {
   return {
-    camera_id: cid, track_id: c.track_id, bbox: c.bbox, cls: c.car.cls, plate: c.car.plate,
-    plate_conf: c.car.plate === 'NA' ? 0 : 0.93, body: c.car.body, colour: c.car.colour,
+    camera_id: cid, track_id: c.track_id, bbox: c.bbox, cls: c.car.cls, body: c.car.body, colour: c.car.colour,
     speed: Math.abs(c.vx), stationary_s: c.stationary_s, zone_ids: c.zoneId ? [c.zoneId] : [],
-    global_id: c.car.plate === 'NA' ? null : `g-${c.car.plate}`,
   }
 }
 
@@ -428,7 +418,7 @@ function timers(cid: number): YlTimer[] {
     if (!z || !isYellow(z) || c.exempt || c.mode !== 'parked') continue
     const limit = limitFor(z)
     const state: TimerState = c.violationId ? 'violation' : c.frozen ? 'paused' : 'counting'
-    out.push({ zone_id: z.id, track_id: c.track_id, plate: c.car.plate, elapsed_s: c.stationary_s, limit_s: limit, state })
+    out.push({ zone_id: z.id, track_id: c.track_id, elapsed_s: c.stationary_s, limit_s: limit, state })
   }
   return out
 }
@@ -464,7 +454,7 @@ function tick(): void {
           c.violationId = v.id
           c.leaveAfter = limit + 70 + rnd() * 80
           emitEvent('violation_candidate', cid, 'yellow_line', c, z, { violation_id: v.id, zone_kind: z.kind }, v.snapshot_ids)
-          alerts.unshift({ id: alerts.length + 1, ts: t, event_type: 'violation_candidate', channel_id: 1, status: 'sent', message: `${z.label} · ${c.car.plate}`, error: null })
+          alerts.unshift({ id: alerts.length + 1, ts: t, event_type: 'violation_candidate', channel_id: 1, status: 'sent', message: `${z.label} · ${c.car.key}`, error: null })
         }
         if (c.violationId && c.stationary_s >= c.leaveAfter) {
           const v = violations.find((x) => x.id === c.violationId)
@@ -560,7 +550,6 @@ function arrive(cid: number, z: Zone): void {
   if (z.kind === 'space') {
     const s = openSession(cid, z, c, now())
     emitEvent('session_open', cid, 'parking', c, z, { session_id: s.id }, [s.entry_snapshot_id!])
-    if (category(car.plate) === 'blacklist') emitEvent('plate_blacklisted', cid, 'parking', c, z)
   } else {
     emitEvent('zone_enter', cid, 'yellow_line', c, z)
   }
@@ -596,19 +585,18 @@ function sceneCars(m: SnapMeta): SceneCar[] {
   return out
 }
 
-function photo(id: number, kind: 'frame' | 'car' | 'plate'): string {
+function photo(id: number, kind: 'frame' | 'car'): string {
   const m = snaps.find((s) => s.id === id)
   if (!m) return sceneFirstFrame()
   if (kind === 'car') return carStill(String(id), m.car.cls, m.car.colour)
-  if (kind === 'plate') return plateStill(m.car.plate)
   return frameStill(String(id), m.camera_id, scenes.get(m.camera_id) ?? 'street', camZones(m.camera_id), sceneCars(m), m.ts, zoneById(m.zone_id))
 }
 
 function snapshotDTO(m: SnapMeta): Snapshot {
   return {
-    id: m.id, camera_id: m.camera_id, ts: m.ts, reason: m.reason, track_id: m.track_id, plate: m.car.plate,
+    id: m.id, camera_id: m.camera_id, ts: m.ts, reason: m.reason, track_id: m.track_id,
     cls: m.car.cls, body: m.car.body, colour: m.car.colour, zone_id: m.zone_id, module: m.module,
-    frame_url: `mock:${m.id}/frame`, car_url: `mock:${m.id}/car`, plate_url: `mock:${m.id}/plate`,
+    frame_url: `mock:${m.id}/frame`, car_url: `mock:${m.id}/car`,
   }
 }
 
@@ -643,68 +631,6 @@ function csvUrl(header: string[], rows: (string | number)[][]): string {
 
 function describe(lang: Lang, x: { cls: string; body: string; colour: string }): string {
   return [tr(lang, `enum.cls.${x.cls}`), x.body !== 'unknown' ? tr(lang, `enum.body.${x.body}`) : '', tr(lang, `enum.colour.${x.colour}`)].filter(Boolean).join(' · ')
-}
-
-// ---------------------------------------------------------------- import parsing
-
-function parseCsv(text: string): string[][] {
-  const sep = (text.split('\n')[0].match(/;/g)?.length ?? 0) > (text.split('\n')[0].match(/,/g)?.length ?? 0) ? ';' : ','
-  const rows: string[][] = []
-  let row: string[] = []
-  let cell = ''
-  let quoted = false
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i++ }
-      else if (ch === '"') quoted = false
-      else cell += ch
-    } else if (ch === '"') quoted = true
-    else if (ch === sep) { row.push(cell); cell = '' }
-    else if (ch === '\n' || ch === '\r') {
-      if (ch === '\r' && text[i + 1] === '\n') i++
-      row.push(cell)
-      cell = ''
-      if (row.some((c) => c.trim())) rows.push(row)
-      row = []
-    } else cell += ch
-  }
-  row.push(cell)
-  if (row.some((c) => c.trim())) rows.push(row)
-  return rows.map((r) => r.map((c) => c.trim()))
-}
-
-const XLSX_SAMPLE: string[][] = [
-  ['Нөмір', 'Иесі', 'Санат', 'Басталуы', 'Аяқталуы', 'Ескерту'],
-  ['512 HKM 20', 'Серікбаев Т.', 'subscriber', '01.12.2026', '31.12.2026', ''],
-  ['909xza20', 'Әлиева М.', 'resident', '2026-12-01', '2027-06-30', ''],
-  ['123AB', 'ЖШС «Құрылыс»', 'staff', '', '', 'нөмір толық емес'],
-  ['630BEX20', 'Бекенов Р.', 'vip', '', '', ''],
-  ['318ABT20', 'Ахметова Г.', 'subscriber', '2026-01-01', '2027-12-31', 'ұзартылды'],
-]
-
-async function readTable(file: File): Promise<string[][]> {
-  if (/\.xlsx?$/i.test(file.name)) return XLSX_SAMPLE
-  return parseCsv(await file.text())
-}
-
-const FIELDS = ['plate', 'owner', 'category', 'valid_from', 'valid_to', 'note'] as const
-const GUESS: Record<(typeof FIELDS)[number], RegExp> = {
-  plate: /plate|нөмір|номер|госномер|грз/i,
-  owner: /owner|иесі|владелец|фио|name/i,
-  category: /categ|санат|катег|type|тип/i,
-  valid_from: /from|басталуы|начало|с$/i,
-  valid_to: /to$|until|аяқталуы|окончание|до$/i,
-  note: /note|ескерту|примеч|comment/i,
-}
-const CATEGORIES = ['taxi', 'route', 'municipal', 'emergency', 'subscriber', 'resident', 'disabled', 'staff', 'blacklist']
-
-function parseDay(v: string): string | null | 'bad' {
-  if (!v) return null
-  let m = /^(\d{2})\.(\d{2})\.(\d{4})$/.exec(v)
-  if (m) return `${m[3]}-${m[2]}-${m[1]}`
-  m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v)
-  return m ? v : 'bad'
 }
 
 // ---------------------------------------------------------------- testing jobs
@@ -763,7 +689,7 @@ function jobEventsFor(j: MockJob): TestEvent[] {
     if (video_t > D) return
     out.push({
       type, video_t, ts: video_t * j.speedup, camera_id: 0, module, zone_id: z?.id ?? null, track_id: track,
-      plate: car.plate, cls: car.cls, body: car.body, colour: car.colour, data,
+      cls: car.cls, body: car.body, colour: car.colour, data,
     })
   }
   if (j.modules.includes('yellow_line')) {
@@ -914,7 +840,7 @@ export const mockApi: Api = {
   history: (q) => delay(() => {
     let items = snaps.filter((s) =>
       (!q.camera_id || s.camera_id === q.camera_id) && (!q.from || s.ts >= q.from) && (!q.to || s.ts <= q.to) &&
-      (!q.plate || s.car.plate.includes(normalizePlate(q.plate))) && (!q.colour || s.car.colour === q.colour) &&
+      (!q.colour || s.car.colour === q.colour) &&
       (!q.body || s.car.body === q.body) && (!q.zone_id || s.zone_id === q.zone_id) && (!q.module || s.module === q.module) &&
       (!q.reason || s.reason === q.reason))
     items = [...items].sort((a, b) => b.ts - a.ts)
@@ -936,78 +862,15 @@ export const mockApi: Api = {
     return { deleted: before - snaps.length }
   }),
 
-  plates: (q) => delay(() => plates.filter((p) =>
-    (!q?.category || p.category === q.category) &&
-    (!q?.q || `${p.plate} ${p.owner} ${p.note}`.toLowerCase().includes(q.q.toLowerCase())))),
-  createPlate: (b) => delay(() => {
-    const plate = normalizePlate(b.plate)
-    if (!isValidPlate(plate)) throw new ApiError(422, `invalid plate: ${b.plate}`)
-    const e = { ...b, plate, id: Math.max(0, ...plates.map((p) => p.id)) + 1 }
-    plates.push(e)
-    return e
-  }),
-  updatePlate: (id, b) => delay(() => {
-    const plate = normalizePlate(b.plate)
-    if (!isValidPlate(plate)) throw new ApiError(422, `invalid plate: ${b.plate}`)
-    const e = plates.find((p) => p.id === id)!
-    Object.assign(e, b, { plate })
-    return e
-  }),
-  deletePlate: (id) => delay(() => void (plates = plates.filter((p) => p.id !== id))),
-  importPreview: async (file) => {
-    const rows = await readTable(file)
-    return delay(() => {
-      if (!rows.length) throw new ApiError(422, 'the file has no rows')
-      const columns = rows[0]
-      const suggested: Record<string, string | null> = {}
-      for (const f of FIELDS) suggested[f] = columns.find((c) => GUESS[f].test(c)) ?? null
-      return { columns, sample_rows: rows.slice(1, 9), suggested_mapping: suggested }
-    }, false)
-  },
-  importPlates: async (file, mapping) => {
-    const rows = await readTable(file)
-    return delay(() => {
-      const columns = rows[0]
-      const col = (f: string) => (mapping[f] ? columns.indexOf(mapping[f]!) : -1)
-      let inserted = 0
-      let updated = 0
-      const errors: { row: number; message: string }[] = []
-      rows.slice(1).forEach((r, i) => {
-        const row = i + 2
-        const get = (f: string) => (col(f) >= 0 ? r[col(f)] ?? '' : '')
-        const plate = normalizePlate(get('plate'))
-        if (!plate) return errors.push({ row, message: 'plate is empty' })
-        if (!isValidPlate(plate)) return errors.push({ row, message: `"${get('plate')}" is not a Kazakhstan plate` })
-        const cat = get('category').toLowerCase() || 'subscriber'
-        if (!CATEGORIES.includes(cat)) return errors.push({ row, message: `unknown category "${get('category')}"` })
-        const vf = parseDay(get('valid_from'))
-        const vt = parseDay(get('valid_to'))
-        if (vf === 'bad' || vt === 'bad') return errors.push({ row, message: 'date must be DD.MM.YYYY' })
-        const entry = { plate, owner: get('owner'), category: cat as PlateEntry['category'], valid_from: vf, valid_to: vt, note: get('note') }
-        const existing = plates.find((p) => p.plate === plate)
-        if (existing) {
-          Object.assign(existing, entry)
-          updated++
-        } else {
-          plates.push({ ...entry, id: Math.max(0, ...plates.map((p) => p.id)) + 1 })
-          inserted++
-        }
-      })
-      return { inserted, updated, errors }
-    }, false)
-  },
-  platesExportUrl: () => csvUrl(['plate', 'owner', 'category', 'valid_from', 'valid_to', 'note'], plates.map((p) => [p.plate, p.owner, p.category, p.valid_from ?? '', p.valid_to ?? '', p.note])),
-
   violations: (q) => delay(() => {
     const items = violations.filter((v) =>
       (!q.status || v.status === q.status) && (!q.camera_id || v.camera_id === q.camera_id) &&
-      (!q.from || v.flagged_ts >= q.from) && (!q.to || v.flagged_ts <= q.to) && (!q.plate || v.plate.includes(normalizePlate(q.plate))))
+      (!q.from || v.flagged_ts >= q.from) && (!q.to || v.flagged_ts <= q.to))
       .sort((a, b) => b.flagged_ts - a.flagged_ts)
     return { items, total: items.length }
   }),
   confirmViolation: (id) => delay(() => {
     const v = violations.find((x) => x.id === id)!
-    if (v.plate === 'NA') throw new ApiError(422, 'enter the plate before confirming')
     v.status = 'confirmed'
     return v
   }),
@@ -1017,16 +880,10 @@ export const mockApi: Api = {
     v.reject_reason = reason
     return v
   }),
-  setViolationPlate: (id, plate) => delay(() => {
-    const v = violations.find((x) => x.id === id)!
-    const p = normalizePlate(plate)
-    if (!isValidPlate(p)) throw new ApiError(422, `invalid plate: ${plate}`)
-    v.plate = p
-    v.plate_conf = 1
-    const f = fineFor(p, v.flagged_ts)
-    v.repeat = f.repeat
-    v.fine_mrp = f.mrp
-    v.fine_kzt = f.mrp * settings.mrp_kzt
+  setViolationCategory: (id, cat) => delay(() => {
+    const v = violations.find((x) => x.id === id)
+    if (!v) throw new ApiError(404, 'violation not found')
+    v.category = cat || null
     return v
   }),
   evidenceUrl: (id, lang) => {
@@ -1034,7 +891,6 @@ export const mockApi: Api = {
     if (!v) return documentUrl('—', [], [])
     const cam = cameras.find((c) => c.id === v.camera_id)
     return documentUrl(`${tr(lang, 'yl.evidence')} #${v.id}`, [
-      [tr(lang, 'common.plate'), v.plate],
       [tr(lang, 'common.vehicle'), describe(lang, v)],
       [tr(lang, 'common.camera'), `${cam?.name ?? v.camera_id} · ${cam?.location ?? ''}`],
       [tr(lang, 'yl.zone'), `${tr(lang, `enum.zone.${v.zone_kind}`)} · ${v.zone_label}`],
@@ -1043,11 +899,11 @@ export const mockApi: Api = {
       [tr(lang, 'yl.duration'), formatClock(v.duration_s)],
       [tr(lang, 'yl.fine_ref'), `${v.fine_mrp} ${tr(lang, 'yl.mrp')} = ${formatKzt(v.fine_kzt)}`],
       [tr(lang, 'common.status'), tr(lang, `enum.vstatus.${v.status}`)],
-    ], v.snapshot_ids.flatMap((s) => [photo(s, 'frame')]).concat([photo(v.snapshot_ids[1], 'car'), photo(v.snapshot_ids[1], 'plate')]))
+    ], v.snapshot_ids.flatMap((s) => [photo(s, 'frame')]).concat([photo(v.snapshot_ids[1], 'car')]))
   },
   violationsExportUrl: (q, lang) => csvUrl(
-    ['id', tr(lang, 'common.plate'), tr(lang, 'yl.zone'), tr(lang, 'yl.started'), tr(lang, 'yl.duration'), tr(lang, 'yl.fine_ref'), tr(lang, 'common.status')],
-    violations.filter((v) => !q.status || v.status === q.status).map((v) => [v.id, v.plate, `${v.zone_kind.replace('yellow_', '').replace('_', '.')} ${v.zone_label}`, formatDateTime(v.started_ts, true), formatClock(v.duration_s), v.fine_kzt, v.status]),
+    ['id', tr(lang, 'common.vehicle'), tr(lang, 'yl.zone'), tr(lang, 'yl.started'), tr(lang, 'yl.duration'), tr(lang, 'yl.fine_ref'), tr(lang, 'common.status')],
+    violations.filter((v) => !q.status || v.status === q.status).map((v) => [v.id, describe(lang, v), `${v.zone_kind.replace('yellow_', '').replace('_', '.')} ${v.zone_label}`, formatDateTime(v.started_ts, true), formatClock(v.duration_s), v.fine_kzt, v.status]),
   ),
   ylStats: (q) => delay(() => {
     const vs = violations.filter((v) => v.flagged_ts >= q.from && v.flagged_ts <= q.to)
@@ -1065,7 +921,7 @@ export const mockApi: Api = {
     sessions.forEach((s) => refreshSession(s, t))
     return sessions.filter((s) =>
       (!q.state || s.state === q.state) && (!q.from || s.entry_ts >= q.from) && (!q.to || s.entry_ts <= q.to) &&
-      (!q.plate || s.plate.includes(normalizePlate(q.plate))) && (!q.camera_id || s.camera_id === q.camera_id) &&
+      (!q.camera_id || s.camera_id === q.camera_id) &&
       (!q.space_zone_id || s.space_zone_id === q.space_zone_id))
       .sort((a, b) => b.entry_ts - a.entry_ts).slice(0, q.limit ?? 1000)
   }),
@@ -1075,13 +931,10 @@ export const mockApi: Api = {
     refreshSession(s, now())
     return s
   }),
-  setSessionPlate: (id, plate) => delay(() => {
-    const s = sessions.find((x) => x.id === id)!
-    const p = normalizePlate(plate)
-    if (!isValidPlate(p)) throw new ApiError(422, `invalid plate: ${plate}`)
-    s.plate = p
-    s.plate_conf = 1
-    s.category = category(p)
+  setSessionCategory: (id, cat) => delay(() => {
+    const s = sessions.find((x) => x.id === id)
+    if (!s) throw new ApiError(404, 'session not found')
+    s.category = cat || null
     refreshSession(s, now())
     return s
   }),
@@ -1101,7 +954,6 @@ export const mockApi: Api = {
     if (!s) return documentUrl('—', [], [])
     const cam = cameras.find((c) => c.id === s.camera_id)
     return documentUrl(`${tr(lang, 'pk.receipt')} #${s.id}`, [
-      [tr(lang, 'common.plate'), s.plate],
       [tr(lang, 'common.vehicle'), describe(lang, s)],
       [tr(lang, 'pk.space'), `${s.space_label} · ${cam?.name ?? ''}`],
       [tr(lang, 'pk.entry'), formatDateTime(s.entry_ts)],
@@ -1111,8 +963,8 @@ export const mockApi: Api = {
     ], [s.entry_snapshot_id, s.exit_snapshot_id].filter((x): x is number => !!x).map((x) => photo(x, 'frame')))
   },
   sessionsExportUrl: (_q, lang) => csvUrl(
-    ['id', tr(lang, 'common.plate'), tr(lang, 'pk.space'), tr(lang, 'pk.entry'), tr(lang, 'pk.exit'), tr(lang, 'pk.duration'), tr(lang, 'pk.amount')],
-    sessions.map((s) => [s.id, s.plate, s.space_label, formatDateTime(s.entry_ts), s.exit_ts ? formatDateTime(s.exit_ts) : '', formatClock(s.duration_s), s.amount_kzt]),
+    ['id', tr(lang, 'common.vehicle'), tr(lang, 'pk.space'), tr(lang, 'pk.entry'), tr(lang, 'pk.exit'), tr(lang, 'pk.duration'), tr(lang, 'pk.amount')],
+    sessions.map((s) => [s.id, describe(lang, s), s.space_label, formatDateTime(s.entry_ts), s.exit_ts ? formatDateTime(s.exit_ts) : '', formatClock(s.duration_s), s.amount_kzt]),
   ),
   occupancy: () => delay(() => {
     const by_camera = cameras.filter((c) => c.modules.includes('parking')).map((c) => {
@@ -1186,7 +1038,7 @@ export const mockApi: Api = {
   }, false),
   jobEvents: (id) => delay(() => jobs.get(id)?.events ?? [], false),
   annotatedUrl: (id) => jobs.get(id)?.videoUrl ?? '',
-  jobEventsCsvUrl: (id) => csvUrl(['video_t', 'type', 'module', 'zone_id', 'plate'], (jobs.get(id)?.events ?? []).map((e) => [e.video_t.toFixed(2), e.type, e.module, e.zone_id ?? '', e.plate])),
+  jobEventsCsvUrl: (id) => csvUrl(['video_t', 'type', 'module', 'zone_id', 'colour', 'body'], (jobs.get(id)?.events ?? []).map((e) => [e.video_t.toFixed(2), e.type, e.module, e.zone_id ?? '', e.colour ?? '', e.body ?? ''])),
 
   alertChannels: () => delay(() => channels),
   saveAlertChannel: (c) => delay(() => {
@@ -1242,13 +1094,12 @@ export const mockApi: Api = {
     const msgs = [
       'INFO  scheduler  cam=1 fps=7.9 motion=0.41 budget=78%',
       'INFO  workers    batch=4 infer_ms=42 queue=1',
-      'INFO  plates     cam=4 track=118 read=318ABT20 conf=0.94 votes=6',
       'WARN  ingest     cam=5 rtsp timeout, retry in 8 s',
       'INFO  yellow     cam=1 zone=1.10 track=52 elapsed=300s -> violation',
       'INFO  parking    cam=4 session 41 open space A-05',
       'ERROR ingest     cam=6 No route to host (10.30.2.26:554)',
       'INFO  alerts     telegram sent: violation_candidate',
-      'INFO  linker     g-777KZA01 cam=3 -> cam=1',
+      'INFO  parking    cam=3 session 12 closed space B-02',
     ]
     for (let i = 0; i < Math.min(lines, 80); i++) out.push(`${formatDateTime(t - (80 - i) * 37, true)} ${msgs[(i * 7) % msgs.length]}`)
     return out

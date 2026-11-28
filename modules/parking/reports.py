@@ -21,7 +21,6 @@ def receipt_pdf(mod, r: PKSession, lang: str) -> bytes:
                    f"({t['night_from']}–{t['night_to']}) · {tr(lang, 'pk.unit.' + t['unit'])} · "
                    f"{tr(lang, 'pk.grace')} {t['grace_min']:g} {'min' if lang == 'en' else 'мин'}{cap}")
     rows = [
-        (tr(lang, "plate"), r.plate),
         (tr(lang, "vehicle"), describe_vehicle(lang, r.vehicle_cls, r.body, r.colour)),
         (tr(lang, "pk.space"), f"{r.space_label} · {tr(lang, 'camera')} #{r.camera_id}"),
         (tr(lang, "pk.entry"), fmt_dt(r.entry_ts)),
@@ -45,7 +44,6 @@ def receipt_pdf(mod, r: PKSession, lang: str) -> bytes:
         rows=rows,
         photos=[(f"{tr(lang, 'pk.photo_entry')} · {fmt_dt(r.entry_ts)}", snapshot_bytes(svc, r.entry_snapshot_id, "frame")),
                 (f"{tr(lang, 'pk.photo_exit')} · {fmt_dt(r.exit_ts)}", snapshot_bytes(svc, r.exit_snapshot_id, "frame"))],
-        small_photo=(tr(lang, "plate"), snapshot_bytes(svc, r.entry_snapshot_id, "plate")),
         footer=footer,
         missing_photo=tr(lang, "no_photo"),
     )

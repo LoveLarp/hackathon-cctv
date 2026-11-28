@@ -197,17 +197,12 @@ const urlPlaceholder: Record<SourceType, string> = {
         <template v-if="form.source_type === 'rtsp'">
           <div class="field">
             <span>{{ t('wizard.brand') }}</span>
-            <StateBlock :loading="presets.loading.value" :error="presets.error.value" :rows="2" @retry="presets.run()">
-              <div class="brands">
-                <button v-for="p in presets.data.value ?? []" :key="p.key" type="button" class="brand" :aria-pressed="form.preset === p.key" @click="pickPreset(p.key)">
-                  <b>{{ p.label }}</b>
-                  <span class="mono small muted">{{ p.url_template.replace(/^rtsp:\/\/\{username\}:\{password\}@\{ip\}:\{port\}/, '') }}</span>
-                </button>
-                <button type="button" class="brand" :aria-pressed="form.preset === null" @click="pickPreset(null)">
-                  <b>{{ t('wizard.other_brand') }}</b>
-                  <span class="small muted">{{ t('wizard.other_brand_hint') }}</span>
-                </button>
-              </div>
+            <StateBlock :loading="presets.loading.value" :error="presets.error.value" :rows="1" @retry="presets.run()">
+              <select class="select brand-select" :value="form.preset ?? ''" :aria-label="t('wizard.brand')" @change="pickPreset((($event.target as HTMLSelectElement).value || null) as PresetKey | null)">
+                <option v-for="p in presets.data.value ?? []" :key="p.key" :value="p.key">{{ p.label }}</option>
+                <option value="">{{ t('wizard.other_brand') }}</option>
+              </select>
+              <span v-if="!form.preset" class="hint">{{ t('wizard.other_brand_hint') }}</span>
             </StateBlock>
           </div>
           <div class="discover">
@@ -241,23 +236,21 @@ const urlPlaceholder: Record<SourceType, string> = {
         <template v-if="form.source_type === 'rtsp' && form.preset">
           <div class="grid-form">
             <label class="field"><span>{{ t('wizard.ip') }}</span><input v-model="conn.ip" class="input num" placeholder="192.168.1.64" inputmode="decimal" /></label>
-            <label class="field"><span>{{ t('wizard.port') }}</span><input v-model.number="conn.port" class="input num" type="number" min="1" max="65535" /></label>
-            <label class="field"><span>{{ t('wizard.channel') }}</span><input v-model.number="form.channel" class="input num" type="number" min="1" max="64" /></label>
             <label class="field"><span>{{ t('login.username') }}</span><input v-model="form.username" class="input" autocomplete="off" /></label>
             <label class="field"><span>{{ t('login.password') }}</span><input v-model="form.password" class="input" type="password" autocomplete="new-password" :placeholder="editing ? t('wizard.password_keep') : ''" /></label>
           </div>
-          <label class="check small manual"><input v-model="manualUrl" type="checkbox" />{{ t('wizard.manual_url') }}</label>
+          <details class="more">
+            <summary class="small">{{ t('wizard.more') }}</summary>
+            <div class="grid-form">
+              <label class="field"><span>{{ t('wizard.port') }}</span><input v-model.number="conn.port" class="input num" type="number" min="1" max="65535" /></label>
+              <label class="field"><span>{{ t('wizard.channel') }}</span><input v-model.number="form.channel" class="input num" type="number" min="1" max="64" /></label>
+            </div>
+            <label class="check small manual"><input v-model="manualUrl" type="checkbox" />{{ t('wizard.manual_url') }}</label>
+          </details>
         </template>
-        <label class="field">
+        <label v-if="!presetMode" class="field">
           <span>{{ t('wizard.url') }}</span>
           <input
-            v-if="presetMode"
-            :value="shownUrl"
-            class="input mono"
-            readonly
-          />
-          <input
-            v-else
             v-model="form.url"
             class="input mono"
             :placeholder="urlPlaceholder[form.source_type]"
@@ -441,33 +434,16 @@ const urlPlaceholder: Record<SourceType, string> = {
   flex-wrap: wrap;
   width: fit-content;
 }
-.brands {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 8px;
+.brand-select {
+  max-width: 320px;
 }
-.brand {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-  text-align: left;
+.more summary {
   cursor: pointer;
-  overflow-wrap: anywhere;
+  color: var(--muted);
+  font-weight: 600;
 }
-.brand:hover {
-  border-color: var(--line-strong);
-}
-.brand[aria-pressed='true'] {
-  border-color: var(--accent-line);
-  box-shadow: inset 0 0 0 1px var(--accent-line);
-  background: var(--accent-soft);
+.more[open] summary {
+  margin-bottom: 10px;
 }
 .discover {
   display: flex;

@@ -6,7 +6,7 @@ import time
 import cv2
 import numpy as np
 
-from engine.types import NA_PLATE, Event, Track, Zone
+from engine.types import Event, Track, Zone
 
 from .engine_adapter import CameraSpec
 from .models import Camera, EventRow, SnapshotRow, ZoneRow
@@ -38,10 +38,9 @@ def zone_dto(z: Zone) -> dict:
 def snapshot_dto(s: SnapshotRow) -> dict:
     base = f"/api/snapshots/{s.id}"
     return {"id": s.id, "camera_id": s.camera_id, "ts": s.ts, "reason": s.reason, "track_id": s.track_id,
-            "plate": s.plate, "cls": s.vehicle_cls, "body": s.body, "colour": s.colour, "zone_id": s.zone_id,
+            "cls": s.vehicle_cls, "body": s.body, "colour": s.colour, "zone_id": s.zone_id,
             "module": s.module, "frame_url": f"{base}/frame.jpg",
-            "car_url": f"{base}/car.jpg" if s.car_path else "",
-            "plate_url": f"{base}/plate.jpg" if s.plate_path else ""}
+            "car_url": f"{base}/car.jpg" if s.car_path else ""}
 
 
 def _val(v):
@@ -50,7 +49,7 @@ def _val(v):
 
 def event_dto(e: Event, event_id: int | None = None) -> dict:
     d = {"type": e.type, "camera_id": e.camera_id, "ts": e.ts, "module": e.module, "zone_id": e.zone_id,
-         "track_id": e.track_id, "plate": e.plate or NA_PLATE, "data": dict(e.data or {}),
+         "track_id": e.track_id, "data": dict(e.data or {}),
          "snapshot_ids": list(e.snapshot_ids or [])}
     if e.attrs is not None:
         d["cls"] = _val(e.attrs.cls)
@@ -63,7 +62,7 @@ def event_dto(e: Event, event_id: int | None = None) -> dict:
 
 def event_row_dto(r: EventRow) -> dict:
     d = {"id": r.id, "type": r.type, "camera_id": r.camera_id, "ts": r.ts, "module": r.module,
-         "zone_id": r.zone_id, "track_id": r.track_id, "plate": r.plate, "data": r.data or {},
+         "zone_id": r.zone_id, "track_id": r.track_id, "data": r.data or {},
          "snapshot_ids": r.snapshot_ids or []}
     for k, attr in (("cls", "vehicle_cls"), ("body", "body"), ("colour", "colour")):
         if getattr(r, attr):
@@ -84,11 +83,10 @@ class ZoneIndex:
 
 def track_dto(t: Track, zindex: ZoneIndex | None, now: float | None = None) -> dict:
     now = now if now is not None else time.time()
-    plate = t.plate.text if t.plate and t.plate.text else NA_PLATE
     attrs = t.attrs
     return {"camera_id": t.camera_id, "track_id": t.track_id, "bbox": [round(float(v), 1) for v in t.bbox],
-            "cls": _val(t.cls), "plate": plate, "plate_conf": round(float(t.plate.conf), 3) if t.plate else 0.0,
+            "cls": _val(t.cls),
             "body": _val(attrs.body) if attrs else "unknown", "colour": _val(attrs.colour) if attrs else "unknown",
             "speed": round(float(t.speed_px_s), 1),
             "stationary_s": round(max(0.0, now - t.stationary_since), 1) if t.stationary_since is not None else 0.0,
-            "zone_ids": zindex.containing(t.anchor) if zindex else [], "global_id": t.global_id}
+            "zone_ids": zindex.containing(t.anchor) if zindex else []}

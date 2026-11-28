@@ -5,15 +5,20 @@ import { api } from '../api'
 import type { LiveSocket } from '../api'
 import type { ModuleName, TestEvent, TestJob, Zone, ZoneKind } from '../api/types'
 import { errorText } from '../lib/useAsync'
-import { formatClock, formatKzt } from '../lib/format'
+import { formatKzt } from '../lib/format'
 import { useWords } from '../lib/words'
 import { ALL_KINDS } from '../lib/zones'
 import GeometryEditor from '../components/GeometryEditor.vue'
-import PlateText from '../components/PlateText.vue'
 import Icon from '../components/Icon.vue'
 
 const { t } = useI18n()
-const { en, describe } = useWords()
+const { en, describe, duration } = useWords()
+const STAGES: Stage[] = ['upload', 'zones', 'processing', 'done']
+/** Position in the video, readable at a glance: "10 с", "1 мин 05 с". */
+function at(sec: number): string {
+  const v = Math.max(0, Math.floor(sec))
+  return v < 60 ? t('time.s', { s: v }) : t('time.m_s', { m: Math.floor(v / 60), s: String(v % 60).padStart(2, '0') })
+}
 
 type Stage = 'upload' | 'zones' | 'processing' | 'done'
 const stage = ref<Stage>('upload')
@@ -228,9 +233,7 @@ function reset(): void {
       <h1>{{ t('testing.title') }}</h1>
       <button v-if="stage !== 'upload'" class="btn" type="button" @click="reset">{{ t('testing.new') }}</button>
     </div>
-    <ol class="crumbs small">
-      <li v-for="(st, i) in ['upload', 'zones', 'processing', 'done']" :key="st" :class="{ on: stage === st }">{{ i + 1 }} · {{ t(`testing.s_${st}`) }}</li>
-    </ol>
+    <p class="crumbs small muted">{{ t('testing.step', { i: STAGES.indexOf(stage) + 1, n: STAGES.length }) }} — <b>{{ t(`testing.s_${stage}`) }}</b></p>
 
     <section v-if="stage === 'upload'" class="pane">
       <p class="muted">{{ t('testing.intro') }}</p>
@@ -250,7 +253,7 @@ function reset(): void {
         <label class="field speed">
           <span>{{ t('testing.speedup') }}: <b class="num">×{{ speedup }}</b></span>
           <input v-model.number="speedup" type="range" min="1" max="60" step="1" />
-          <span class="hint num">{{ t('testing.speedup_hint', { s: Math.round(300 / speedup), g: Math.round((15 * 60) / speedup) }) }}</span>
+          <span class="hint num">{{ t('testing.speedup_hint', { x: speedup, s: duration(300 / speedup), g: duration((15 * 60) / speedup) }) }}</span>
         </label>
       </div>
       <p v-if="error" class="err-text" role="alert">{{ error }}</p>
@@ -309,13 +312,12 @@ function reset(): void {
         <ol ref="list" class="elist" @wheel.passive="onListScroll" @touchmove.passive="onListScroll" @pointerdown="onListScroll">
           <li v-for="(e, i) in events" :key="i">
             <button type="button" class="erow" :class="[{ on: i === activeIndex, past: i < activeIndex }, eventTone(e)]" @click="seek(e.video_t)">
-              <span class="vt num">{{ formatClock(e.video_t) }}</span>
+              <span class="vt num">{{ at(e.video_t) }}</span>
               <span class="emain">
                 <span class="etype">{{ en('event', e.type) }}</span>
                 <span class="small muted">{{ zoneLabel(e.zone_id) }}<template v-if="e.data.amount_kzt !== undefined"> · {{ formatKzt(Number(e.data.amount_kzt)) }}</template></span>
                 <span class="small muted">{{ describe(e) }}</span>
               </span>
-              <PlateText :plate="e.plate" size="s" />
             </button>
           </li>
         </ol>
@@ -326,23 +328,10 @@ function reset(): void {
 
 <style scoped>
 .crumbs {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  list-style: none;
   margin: 0 0 16px;
-  padding: 0;
-  color: var(--muted);
-  font-weight: 600;
 }
-.crumbs li {
-  padding: 3px 12px;
-  border-radius: var(--r-pill);
-  background: var(--sunken);
-}
-.crumbs .on {
-  color: var(--accent);
-  background: var(--accent-soft);
+.crumbs b {
+  color: var(--ink);
 }
 .pane {
   display: flex;
@@ -434,7 +423,7 @@ video {
 }
 .erow {
   display: grid;
-  grid-template-columns: 48px 1fr auto;
+  grid-template-columns: 72px minmax(0, 1fr);
   gap: 8px;
   align-items: start;
   width: 100%;

@@ -9,10 +9,10 @@ import { formatTime } from '../lib/format'
 import { useWords } from '../lib/words'
 import LiveFrame from '../components/LiveFrame.vue'
 import YlLedger from '../components/YlLedger.vue'
-import PkTape from '../components/PkTape.vue'
+import SpaceTable from '../components/SpaceTable.vue'
+import SpacePanel from '../components/SpacePanel.vue'
 import StateBlock from '../components/StateBlock.vue'
 import ReceiptSheet from '../components/ReceiptSheet.vue'
-import PlateText from '../components/PlateText.vue'
 import ZoneSwatch from '../components/ZoneSwatch.vue'
 import Icon from '../components/Icon.vue'
 
@@ -25,13 +25,26 @@ const cid = computed(() => Number(props.id))
 const cam = computed(() => live.byId.get(cid.value))
 const zones = computed(() => live.zones[cid.value] ?? [])
 const receipt = ref<number | null>(null)
+const space = ref<number | null>(null)
+const hover = ref<number | null>(null)
 const showZones = ref(true)
-const recent = useAsync(() => api.history({ camera_id: cid.value, limit: 8 }))
-watch(cid, () => void recent.run())
+const recent = useAsync(() => api.history({ camera_id: cid.value, limit: 12 }))
+watch(cid, () => {
+  space.value = null
+  void recent.run()
+})
 watch(() => live.violationTick, () => void recent.run())
 
 const hasYl = computed(() => !!cam.value?.modules.includes('yellow_line') && s.showYellow)
 const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showParking)
+const health = computed(() => (cam.value?.enabled ? cam.value.health.state : 'disabled'))
+const tone = computed(() => ({ online: 'ok', connecting: 'warn', offline: 'due', disabled: 'off' })[health.value])
+/** "1.4 · у светофора" is drawn as code + name; a name that only repeats the code is dropped. */
+function zoneName(label: string, kind: string): string {
+  const code = zoneCode(kind)
+  const rest = code ? label.replace(new RegExp(`^${code.replace('.', '\\.')}\\s*[·:-]?\\s*`), '') : label
+  return rest === code ? '' : rest
+}
 </script>
 
 <template>
@@ -52,11 +65,14 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
           <div class="title">
             <RouterLink to="/" class="small muted back"><Icon name="left" :size="14" />{{ t('nav.wall') }}</RouterLink>
             <h1>{{ cam.name }}</h1>
-            <p class="small muted">{{ cam.location }} · {{ cam.group }}</p>
+            <p class="small muted">
+              {{ cam.location }}
+              <span class="state" :class="`h-${tone}`"><span class="dot" />{{ t(`health.${health}`) }}<template v-if="health === 'online'"> · <span class="num">{{ Math.round(cam.health.fps) }} {{ t('health.fps') }}</span></template></span>
+            </p>
           </div>
           <label class="check small"><input v-model="showZones" type="checkbox" />{{ t('cameras.show_zones') }}</label>
-          <RouterLink :to="`/cameras/${cam.id}/geometry`" class="btn"><Icon name="polygon" :size="16" />{{ t('cameras.draw') }}</RouterLink>
-          <RouterLink v-if="s.isAdmin" :to="`/cameras/${cam.id}/edit`" class="btn btn-quiet"><Icon name="edit" :size="16" />{{ t('common.edit') }}</RouterLink>
+          <RouterLink :to="`/cameras/${cam.id}/geometry`" class="btn btn-s"><Icon name="polygon" :size="14" />{{ t('cameras.draw') }}</RouterLink>
+          <RouterLink v-if="s.isAdmin" :to="`/cameras/${cam.id}/edit`" class="btn btn-s btn-quiet"><Icon name="edit" :size="14" />{{ t('common.edit') }}</RouterLink>
         </div>
 
         <div class="cols">
@@ -70,15 +86,43 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
               :show-yellow="s.showYellow"
               :show-parking="s.showParking"
             />
-            <dl class="facts num">
-              <div><dt>{{ t('common.status') }}</dt><dd>{{ t(`health.${cam.enabled ? cam.health.state : 'disabled'}`) }}</dd></div>
-              <div><dt>{{ t('health.fps') }}</dt><dd>{{ cam.health.fps.toFixed(1) }} / {{ cam.fps_cap }}</dd></div>
-              <div><dt>{{ t('health.latency') }}</dt><dd>{{ cam.health.latency_ms }} {{ t('health.ms') }}</dd></div>
-              <div><dt>{{ t('health.last_frame') }}</dt><dd>{{ cam.health.last_frame_ts ? formatTime(cam.health.last_frame_ts, true) : '—' }}</dd></div>
-              <div><dt>{{ t('cameras.infer_size') }}</dt><dd>{{ cam.infer_size }} px</dd></div>
-              <div><dt>{{ t('cameras.source') }}</dt><dd>{{ en('source', cam.source_type) }}{{ cam.preset ? ` · ${cam.preset}` : '' }}</dd></div>
-            </dl>
             <p v-if="cam.health.error" class="err-text">{{ cam.health.error }}</p>
+
+            <section v-if="hasPk" class="section">
+              <SpaceTable :camera-id="cam.id" :selected="space" @select="space = $event" />
+            </section>
+
+            <section class="section">
+              <div class="sec-row">
+                <h2>{{ t('cameras.recent_events') }}</h2>
+                <RouterLink :to="{ path: '/history', query: { camera_id: cam.id } }" class="small">{{ t('history.open') }}</RouterLink>
+              </div>
+              <StateBlock
+                :loading="recent.loading.value && !recent.data.value"
+                :error="recent.error.value"
+                :empty="!!recent.data.value && !recent.data.value.items.length"
+                :empty-title="t('history.empty')" icon="history"
+                :rows="4"
+                @retry="recent.run()"
+              >
+                <table class="table tight ev">
+                  <thead>
+                    <tr><th>{{ t('common.time') }}</th><th>{{ t('history.reason') }}</th><th>{{ t('common.vehicle') }}</th><th>{{ t('history.zone') }}</th></tr>
+                  </thead>
+                  <tbody>
+                    <tr v-for="p in recent.data.value?.items ?? []" :key="p.id" @mouseenter="hover = p.id" @mouseleave="hover = null" @focusin="hover = p.id" @focusout="hover = null">
+                      <td class="num">{{ formatTime(p.ts, true) }}</td>
+                      <td>{{ en('reason', p.reason) }}</td>
+                      <td class="carcell">
+                        <RouterLink :to="{ path: '/history', query: { camera_id: cam.id } }">{{ describe(p) }}</RouterLink>
+                        <img v-if="hover === p.id" :src="api.photoUrl(p.id, 'car')" alt="" class="peek" />
+                      </td>
+                      <td class="muted">{{ live.zoneById(p.zone_id)?.label ?? '—' }}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </StateBlock>
+            </section>
 
             <section class="section">
               <h2>{{ t('cameras.zones') }}</h2>
@@ -87,47 +131,30 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
                 <RouterLink :to="`/cameras/${cam.id}/geometry`">{{ t('cameras.draw') }}</RouterLink>
               </p>
               <ul v-else class="zlist">
-                <li v-for="z in zones" :key="z.id">
+                <li v-for="z in zones.filter((x) => x.kind !== 'space')" :key="z.id">
                   <ZoneSwatch :kind="z.kind" />
                   <b class="num">{{ zoneCode(z.kind) || en('zone', z.kind) }}</b>
-                  <span>{{ z.label }}</span>
+                  <span>{{ zoneName(z.label, z.kind) }}</span>
                   <span v-if="typeof z.params.grace_s === 'number'" class="small muted num">{{ t('geom.limit_s', { n: z.params.grace_s }) }}</span>
-                  <span v-if="z.params.tag && z.params.tag !== 'regular'" class="small muted">{{ en('tag', String(z.params.tag)) }}</span>
                 </li>
+                <li v-if="zones.some((x) => x.kind === 'space')" class="muted small">{{ t('cameras.spaces_n', { n: zones.filter((x) => x.kind === 'space').length }) }}</li>
               </ul>
-            </section>
-
-            <section class="section">
-              <div class="sec-row">
-                <h2>{{ t('cameras.recent_photos') }}</h2>
-                <RouterLink :to="{ path: '/history', query: { camera_id: cam.id } }" class="small">{{ t('history.open') }}</RouterLink>
-              </div>
-              <StateBlock
-                :loading="recent.loading.value && !recent.data.value"
-                :error="recent.error.value"
-                :empty="!!recent.data.value && !recent.data.value.items.length"
-                :empty-title="t('history.empty')" icon="history"
-                shape="tiles"
-                :rows="4"
-                @retry="recent.run()"
-              >
-                <div class="photos">
-                  <figure v-for="p in recent.data.value?.items ?? []" :key="p.id">
-                    <img :src="api.photoUrl(p.id, 'frame')" alt="" loading="lazy" />
-                    <figcaption class="small">
-                      <PlateText :plate="p.plate" size="s" />
-                      <span class="muted">{{ en('reason', p.reason) }} · <span class="num">{{ formatTime(p.ts) }}</span></span>
-                      <span class="muted">{{ describe(p) }}</span>
-                    </figcaption>
-                  </figure>
-                </div>
-              </StateBlock>
             </section>
           </div>
           <aside class="rail">
-            <YlLedger v-if="hasYl" :camera-id="cam.id" />
-            <PkTape v-if="hasPk" :camera-id="cam.id" :class="{ sep: hasYl }" @open="receipt = $event" />
-            <p v-if="!hasYl && !hasPk" class="muted small">{{ t('cameras.no_module_here') }}</p>
+            <SpacePanel
+              v-if="hasPk && space"
+              :key="space"
+              :camera-id="cam.id"
+              :zone-id="space"
+              @close="space = null"
+              @receipt="receipt = $event"
+            />
+            <template v-else>
+              <YlLedger v-if="hasYl" :camera-id="cam.id" />
+              <p v-if="hasPk" class="muted small" :class="{ sep: hasYl }">{{ t('pk.pick_space_table') }}</p>
+              <p v-if="!hasYl && !hasPk" class="muted small">{{ t('cameras.no_module_here') }}</p>
+            </template>
           </aside>
         </div>
       </template>
@@ -153,19 +180,54 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
   gap: 16px;
   align-items: start;
 }
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin: 10px 0 0;
-}
-.facts dt {
-  font-size: var(--fs-s);
-  color: var(--muted);
-}
-.facts dd {
-  margin: 0;
+.state {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: 10px;
   font-weight: 600;
+}
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.h-ok {
+  color: var(--ok);
+}
+.h-warn {
+  color: var(--warn);
+}
+.h-due {
+  color: var(--due);
+}
+.h-off {
+  color: var(--offline);
+}
+.tight {
+  font-size: var(--fs-s);
+}
+.tight th,
+.tight td {
+  padding: 5px 8px;
+  position: static;
+}
+.carcell {
+  position: relative;
+}
+.peek {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 4px);
+  z-index: 5;
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--r-s);
+  box-shadow: var(--shadow-pop);
+  background: var(--sunken);
+  pointer-events: none;
 }
 .zlist {
   list-style: none;
@@ -185,28 +247,6 @@ const hasPk = computed(() => !!cam.value?.modules.includes('parking') && s.showP
   justify-content: space-between;
   align-items: baseline;
   margin-bottom: 10px;
-}
-.photos {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 10px;
-}
-figure {
-  margin: 0;
-}
-figure img {
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  border-radius: var(--r-s);
-  background: var(--sunken);
-}
-figcaption {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  align-items: flex-start;
-  margin-top: 4px;
 }
 .rail {
   position: sticky;

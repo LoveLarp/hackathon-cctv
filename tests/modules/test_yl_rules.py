@@ -4,7 +4,7 @@ from __future__ import annotations
 import pytest
 from sqlmodel import Session, select
 
-from engine.types import VehicleClass, Zone
+from engine.types import Colour, VehicleClass, Zone
 from mod_fixtures import FakeServices, make_track, make_update, square
 from modules.yellow_line import create_module
 from modules.yellow_line.models import YLViolation
@@ -88,8 +88,8 @@ def test_1_17_bus_exempt_car_flagged(services):
     m = make_module(services, "yellow_1_17")
     for ts in range(0, 100):
         m.on_update(make_update(1, ts, [
-            make_track(track_id=1, ts=ts, bbox=IN, stationary_since=0.0, cls=VehicleClass.bus, plate="111AAA02"),
-            make_track(track_id=2, ts=ts, bbox=(300, 100, 400, 200), stationary_since=0.0, plate="222BBB02"),
+            make_track(track_id=1, ts=ts, bbox=IN, stationary_since=0.0, cls=VehicleClass.bus),
+            make_track(track_id=2, ts=ts, bbox=(300, 100, 400, 200), stationary_since=0.0),
         ]))
     vs = violations(m)
     assert [v.track_id for v in vs] == [2]
@@ -97,25 +97,34 @@ def test_1_17_bus_exempt_car_flagged(services):
     assert all(i["track_id"] == 2 for i in m.live_state(1)["items"])
 
 
-def test_1_17_taxi_plate_exempt(services):
-    services.categories["777TXA02"] = "taxi"
-    m = make_module(services, "yellow_1_17")
-    feed(m, range(0, 100), bbox=IN, stationary_since=0.0, plate="777TXA02")
-    assert flagged(services) == 0
-
-
 @pytest.mark.parametrize("cat,kind,exempt", [
+    ("taxi", "yellow_1_17", True),
     ("route", "yellow_1_17", True),
     ("taxi", "yellow_1_4", False),
     ("emergency", "yellow_1_4", True),
     ("municipal", "yellow_1_10", True),
     ("subscriber", "yellow_1_17", False),
 ])
-def test_category_exemptions(services, cat, kind, exempt):
-    services.categories["555CAT02"] = cat
+def test_manual_category_exemptions(services, cat, kind, exempt):
+    """Without plates an operator marks the violation (taxi, emergency, ...): an exempt category
+    drops it from the live timers; the violation row keeps the category for the review."""
     m = make_module(services, kind)
-    feed(m, range(0, 320), bbox=IN, stationary_since=0.0, plate="555CAT02")
-    assert (flagged(services) == 0) is exempt
+    feed(m, range(0, 320), bbox=IN, stationary_since=0.0)
+    [v] = violations(m)
+    assert len(m.live_state(1)["items"]) == 1
+    dto = m.set_category(v.id, cat)
+    assert dto["category"] == cat and violations(m)[0].category == cat
+    assert (m.live_state(1)["items"] == []) is exempt
+    assert m.set_category(999, cat) is None
+
+
+def test_category_survives_a_track_id_change(services):
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 62), bbox=IN, stationary_since=0.0)
+    m.set_category(violations(m)[0].id, "taxi")
+    m.on_update(make_update(1, 62, [], ended=[make_track(track_id=1, ts=62, bbox=IN)]))
+    feed(m, range(65, 80), track_id=2, bbox=IN, stationary_since=65.0)
+    assert len(violations(m)) == 1 and m.live_state(1)["items"][0]["track_id"] == 2
 
 
 def test_bus_not_exempt_on_1_4(services):
@@ -130,10 +139,10 @@ def _cars(ts, n_still, n_moving, start_id=1):
     out = []
     for i in range(n_still):
         out.append(make_track(track_id=start_id + i, ts=ts, bbox=(100 + 110 * i, 100, 200 + 110 * i, 200),
-                              stationary_since=0.0, plate=f"{100 + i}ABC02"))
+                              stationary_since=0.0))
     for j in range(n_moving):
         out.append(make_track(track_id=50 + j, ts=ts, bbox=(100 + 110 * j, 500, 200 + 110 * j, 600),
-                              stationary_since=None, plate="NA"))
+                              stationary_since=None))
     return out
 
 
@@ -235,7 +244,7 @@ def test_snapshots_at_start_and_flag(services):
     assert v.snapshot_ids == [1, 2]
     ev = [e for e in services.events if e.type == "violation_candidate"][0]
     assert ev.snapshot_ids == [1, 2] and ev.data["violation_id"] == v.id
-    assert ev.module == "yellow_line" and ev.zone_id == 10 and ev.plate == "123ABC02"
+    assert ev.module == "yellow_line" and ev.zone_id == 10
     assert ev.attrs is not None
 
 
@@ -271,19 +280,18 @@ def test_reid_same_box_continues_one_violation(services):
     m = make_module(services, "yellow_1_4")
     feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0)           # flagged at 21
     m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
-    # 5 s later the tracker hands the same parked car a new id, without a plate read
+    # 5 s later the tracker hands the same parked car a new id
     near = (103, 98, 204, 201)
-    feed(m, range(34, 40), track_id=2, bbox=near, stationary_since=None, plate="NA")   # not still yet
-    feed(m, range(40, 80), track_id=2, bbox=near, stationary_since=40.0, plate="NA")
+    feed(m, range(34, 40), track_id=2, bbox=near, stationary_since=None)   # not still yet
+    feed(m, range(40, 80), track_id=2, bbox=near, stationary_since=40.0)
     m.on_update(make_update(1, 80, [], ended=[make_track(track_id=2, ts=80, bbox=near)]))
-    feed(m, range(85, 120), track_id=3, bbox=IN, stationary_since=85.0, plate="NA")
+    feed(m, range(85, 120), track_id=3, bbox=IN, stationary_since=85.0)
     m.on_update(make_update(1, 120, [], ended=[make_track(track_id=3, ts=120, bbox=IN)]))
     m.on_update(make_update(1, 151, []))
     vs = violations(m)
     assert len(vs) == 1
     v = vs[0]
     assert v.started_ts == 0 and v.ended_ts == 119 and v.duration_s == 119
-    assert v.plate == "123ABC02"                                               # carried over
     assert services.reasons().count("violation_start") == 1
     assert services.types().count("violation_candidate") == 1
     assert services.types().count("zone_enter") == 1 and services.types().count("zone_exit") == 1
@@ -304,12 +312,12 @@ def test_reid_different_box_gives_two_violations(services):
     feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0)
     m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
     other = (500, 300, 600, 400)                               # another car elsewhere in the zone
-    feed(m, range(35, 70), track_id=2, bbox=other, stationary_since=35.0, plate="456DEF02")
+    feed(m, range(35, 70), track_id=2, bbox=other, stationary_since=35.0)
     m.on_update(make_update(1, 70, []))
     vs = violations(m)
     assert len(vs) == 2
     assert vs[0].started_ts == 0 and vs[0].ended_ts == 29
-    assert vs[1].started_ts == 35 and vs[1].plate == "456DEF02"
+    assert vs[1].started_ts == 35
     assert services.reasons().count("violation_start") == 2
 
 
@@ -323,13 +331,41 @@ def test_reid_window_setting(services):
     assert len(violations(m)) == 2
 
 
-def test_plate_improves_during_violation(services):
+def test_reid_clearly_different_look_gives_two_violations(services):
+    """Same spot, but the new car is red where the old one was white: not the same car."""
+    services.settings["yl"]["grace_1_4"] = 20
     m = make_module(services, "yellow_1_4")
-    feed(m, range(0, 62), bbox=IN, stationary_since=0.0, plate="NA")
-    assert violations(m)[0].plate == "NA"
-    feed(m, [62], bbox=IN, stationary_since=0.0, plate="321XYZ05", plate_conf=0.8)
-    v = violations(m)[0]
-    assert v.plate == "321XYZ05" and v.plate_conf == pytest.approx(0.8)
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0, colour=Colour.white)
+    m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
+    feed(m, range(35, 70), track_id=2, bbox=IN, stationary_since=35.0, colour=Colour.red)
+    m.on_update(make_update(1, 70, []))
+    vs = violations(m)
+    assert len(vs) == 2 and vs[0].colour == "white" and vs[1].colour == "red"
+
+
+def test_reid_same_look_or_unknown_look_still_continues(services):
+    services.settings["yl"]["grace_1_4"] = 20
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0, colour=Colour.white)
+    m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
+    feed(m, range(35, 50), track_id=2, bbox=IN, stationary_since=35.0, colour=Colour.silver)   # same family
+    m.on_update(make_update(1, 50, [], ended=[make_track(track_id=2, ts=50, bbox=IN)]))
+    feed(m, range(55, 70), track_id=3, bbox=IN, stationary_since=55.0, attrs=False)            # not described yet
+    assert len(violations(m)) == 1
+
+
+def test_adopted_track_that_turns_out_to_look_different_splits_again(services):
+    """The attribute model runs a little after the track appears: a late 'red' on a record that
+    just took over a white car's violation means it was another car."""
+    services.settings["yl"]["grace_1_4"] = 20
+    m = make_module(services, "yellow_1_4")
+    feed(m, range(0, 30), track_id=1, bbox=IN, stationary_since=0.0, colour=Colour.white)
+    m.on_update(make_update(1, 30, [], ended=[make_track(track_id=1, ts=30, bbox=IN)]))
+    feed(m, range(35, 40), track_id=2, bbox=IN, stationary_since=35.0, attrs=False)
+    assert len(violations(m)) == 1
+    feed(m, range(40, 70), track_id=2, bbox=IN, stationary_since=35.0, colour=Colour.red)
+    vs = violations(m)
+    assert len(vs) == 2 and vs[0].ended_ts == 29 and vs[1].started_ts == 35
 
 
 def test_live_state_shape(services):
@@ -338,16 +374,17 @@ def test_live_state_shape(services):
     st = m.live_state(1)
     assert st["camera_id"] == 1
     item = st["items"][0]
-    assert set(item) >= {"zone_id", "track_id", "plate", "elapsed_s", "limit_s", "state"}
+    assert set(item) >= {"zone_id", "track_id", "elapsed_s", "limit_s", "state"}
+    assert "plate" not in item
     assert item["state"] == "counting" and item["elapsed_s"] == 9 and item["limit_s"] == 60
     assert m.live_state(None)["timers"][0]["camera_id"] == 1
     assert m.live_state(2)["items"] == []
 
 
-# ---------------------------------------------------------------- repeat detection
+# ---------------------------------------------------------------- fine
 
-def _flag_once(m, plate, t0):
-    feed(m, [t0 + i for i in range(0, 62)], bbox=IN, stationary_since=float(t0), plate=plate)
+def _flag_once(m, t0):
+    feed(m, [t0 + i for i in range(0, 62)], bbox=IN, stationary_since=float(t0))
     m.on_update(make_update(1, t0 + 70, [], ended=[make_track(ts=t0 + 70, bbox=IN)]))
     return violations(m)[-1]
 
@@ -360,37 +397,18 @@ def _confirm(m, vid):
         s.commit()
 
 
-def test_repeat_within_365_days(services):
+def test_no_repeat_surcharge_without_plates(services):
     m = make_module(services, "yellow_1_4")
-    v1 = _flag_once(m, "123ABC02", 0)
+    v1 = _flag_once(m, 0)
     _confirm(m, v1.id)
-    v2 = _flag_once(m, "123ABC02", 100 * 86400)
-    assert v2.repeat is True and v2.fine_mrp == 10 and v2.fine_kzt == 43250
-
-
-def test_not_repeat_after_a_year_or_unconfirmed(services):
-    m = make_module(services, "yellow_1_4")
-    v1 = _flag_once(m, "123ABC02", 0)
-    _confirm(m, v1.id)
-    v2 = _flag_once(m, "123ABC02", 366 * 86400)
-    assert v2.repeat is False and v2.fine_mrp == 5
-    v3 = _flag_once(m, "999ZZZ02", 1000)          # pending earlier violation does not count
-    v4 = _flag_once(m, "999ZZZ02", 2000)
-    assert v3.repeat is False and v4.repeat is False
-
-
-def test_na_is_never_a_repeat(services):
-    m = make_module(services, "yellow_1_4")
-    v1 = _flag_once(m, "NA", 0)
-    _confirm(m, v1.id)                             # even if forced through the DB
-    v2 = _flag_once(m, "NA", 1000)
-    assert v2.repeat is False
+    v2 = _flag_once(m, 100 * 86400)
+    assert v2.repeat is False and v2.fine_mrp == 5 and v2.fine_kzt == 5 * 4325
 
 
 def test_mrp_from_settings(services):
     services.settings["mrp_kzt"] = 5000
     m = make_module(services, "yellow_1_4")
-    v = _flag_once(m, "123ABC02", 0)
+    v = _flag_once(m, 0)
     assert v.fine_kzt == 25000
 
 

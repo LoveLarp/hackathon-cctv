@@ -8,8 +8,8 @@ camera ──► Source (rtsp/mjpeg/snapshot/usb/file) ──► CameraManager i
                          Scheduler (fair RR, fps cap, motion gate, CPU budget)
                                                          │
                  WorkerPool ──► CameraPipeline: ROI crop ─► Detector (YOLO11n) ─► ByteTrack
-                                                 ─► plates (fast-alpr, KZ vote) ─► attributes (colour, CLIP body)
-                                                 ─► Linker (global_id) ─► TrackUpdate ─► on_update callback
+                                                 ─► attributes (colour, CLIP body) ─► TrackUpdate ─► on_update callback
+   (licence plates are not analysed; SceneGuard freezes tracks while a PTZ view has moved)
 ```
 
 Models live in `MODELS_DIR` (default `/home/aibar/hackathon/models`, shared and git-ignored).
@@ -28,7 +28,7 @@ Create them once with `tools/export_models.py` (it needs ultralytics/torch/open_
 | `.stats()` | `{"workers":[{id,busy_pct,infer_ms}], "cpu_pct", "mem_mb", "budget_factor", "cameras":{id:{processed,fps,motion,...}}, "detector":{backend,last_ms}}` |
 | `.last_update(cam_id)` | latest `TrackUpdate` (for `stream?overlay=1`) |
 | `engine.drawing.draw_overlay(image, zones, tracks, now, extra=None)` | `extra = {(camera_id, track_id): {"text", "state"}}` |
-| `engine.snapshots.save(update, track, zone, zones, out_dir, stem)` | → `{"frame", "car"?, "plate"?}` absolute paths |
+| `engine.snapshots.save(update, track, zone, zones, out_dir, stem)` | → `{"frame", "car"?}` absolute paths |
 | `engine.snapshots.prune(older_than_days, base_dir)` | deletes `YYYY/MM/DD` folders older than the cutoff |
 | `engine.sources.onvif.discover(timeout=3)` | WS-Discovery, stdlib only → `[{ip, xaddr, manufacturer?, model?, name?}]` |
 | `engine.sources.test_source(config)` | → `(ok, w, h, jpeg_bytes | error)` |
@@ -79,12 +79,10 @@ Env: `MODELS_DIR`, `DATA_DIR`, `SNAPSHOT_DIR`, `DETECTOR_BACKEND=openvino|onnxru
   overlaps the parked box for 2 frames after the split, the car has driven off and the parked track ends
   at once. Ended tracks are also dropped inside ByteTrack. Detections ≥ 0.35
   start tracks. In testing mode motion uses video time, so a sped-up clock does not make cars look parked.
-  Frame `seq` is global and monotonic (assigned by CameraManager), so a reconnect never stalls the scheduler.
-- **plates.py**: `normalize_kz` (Cyrillic look-alikes → Latin, position-aware O/0, I/1, B/8 … fixes, at most 2;
-  current `\d{3}[A-Z]{2,3}(01-20)` and 1993-2012 `[A-Z]\d{3}[A-Z]{2,3}`), `PlateVoter` (confidence-weighted,
-  only valid reads can win, else `NA`), `PlateReader` (fast-alpr; models in `MODELS_DIR/alpr`, its download
-  caches are redirected there), `PlateManager` (≤1 read per frame per camera, each track every K frames,
-  stationary tracks first, stop when locked, back off after failures).
+  Frame `seq` is monotonic per camera (assigned by CameraManager), so a reconnect never stalls the scheduler.
+- **scene.py**: `SceneGuard` compares a blurred 64×36 thumbnail with a slowly following reference;
+  correlation < 0.55 on 3 checks ⇒ view moved (pipeline reports frozen hidden tracks, health `view_moved`);
+  > 0.75 ⇒ back. Redrawing zones makes the current view the new reference.
 - **attributes.py**: `colour_of(crop)` (central body region, background masked by k-means on the crop
   border, HSV rules with white/silver/grey/black by value and saturation); `BodyClassifier` (open_clip
   ViT-B-32 image encoder, INT8 ONNX, against 7 precomputed text embeddings); `AttributeManager` keeps
@@ -93,10 +91,8 @@ Env: `MODELS_DIR`, `DATA_DIR`, `SNAPSHOT_DIR`, `DETECTOR_BACKEND=openvino|onnxru
 - **geometry.py**: point-in-polygon, box/polygon overlap (and polygon coverage), side of line, segment
   crossing with direction (`gate_crossing(prev, cur, gate, in_side) -> "in"|"out"|None`), bbox union,
   homography from 4 points, `realign_polygons`.
-- **linker.py**: `Linker.assign(track)` sets `global_id` from plate equality or Levenshtein ≤ 1 within a
-  time window; NA/invalid plates never link.
 - **draw.py**: renderer: 1.4 solid yellow, 1.10 dashed, 1.17 zigzag, spaces by state, gates with an arrow
-  to the "in" side, boxes with plate + description. `drawing.py` is the platform-shaped wrapper.
+  to the "in" side, boxes with a short description. `drawing.py` is the platform-shaped wrapper.
 - **snapshots.py**: `save_snapshot(...)` into `data/snapshots/YYYY/MM/DD/` (Asia/Almaty date) and `save(...)`.
 - **testing/runner.py**: `TestRunner` / `run(...)`: the same pipeline on a video, `ts = t0 + video_t * speedup`,
   processes `max_fps` frames per video second, writes `annotated.mp4` (H.264 via PyAV's libx264, mp4v

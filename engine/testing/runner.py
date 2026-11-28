@@ -11,7 +11,7 @@ Clock: every processed frame gets ts = t0 + video_t * speedup, so a 5-minute rul
 clock does not make moving cars look parked. `video_t_of(ts)` maps an event ts back to the video.
 
 Outputs in out_dir: annotated.mp4 (H.264 via PyAV's libx264, else mp4v), first_frame.jpg.
-Works offline: models are read from MODELS_DIR; a missing plate/CLIP model only disables that part.
+Works offline: models are read from MODELS_DIR; a missing CLIP model only disables that part.
 """
 from __future__ import annotations
 
@@ -28,7 +28,6 @@ import numpy as np
 
 from engine.detector import Detector
 from engine.draw import draw_overlay
-from engine.linker import Linker
 from engine.pipeline import CameraPipeline, PipelineOptions
 from engine.types import Frame, TrackUpdate, Zone
 
@@ -118,8 +117,8 @@ class TestRunner:
                  t0: float | None = None, process_fps: float = 5.0, infer_size: int = 640,
                  camera_id: int = TEST_CAMERA_ID, overlay_info: Callable[[TrackUpdate], dict] | None = None,
                  on_progress: Callable[[float, float], None] | None = None, detector: Detector | None = None,
-                 plates: bool = True, attributes: bool = True, roi: bool = True, write_video: bool = True,
-                 max_out_width: int = 1280, linker: Linker | None = None,
+                 attributes: bool = True, roi: bool = True, write_video: bool = True,
+                 max_out_width: int = 1280,
                  should_stop: Callable[[], bool] | None = None):
         self.video_path = str(video_path)
         self.out_dir = Path(out_dir)
@@ -136,8 +135,8 @@ class TestRunner:
         self._cancel = threading.Event()
         self.should_stop = should_stop
         self.pipeline = CameraPipeline(
-            camera_id, detector or Detector.shared(), linker or Linker(),
-            PipelineOptions(infer_size=infer_size, roi=roi, plates=plates, attributes=attributes,
+            camera_id, detector or Detector.shared(),
+            options=PipelineOptions(infer_size=infer_size, roi=roi, attributes=attributes,
                             clip_sync=True, clock_scale=self.speedup))
         self.updates = 0
         self.last_update: TrackUpdate | None = None

@@ -5,7 +5,7 @@ import pytest
 
 from modules.base import Module
 from modules.common.geometry import bottom_half_overlap, point_in_polygon, segments_intersect
-from modules.common.plates import fuzzy_equal, is_valid, normalize
+from modules.common import appearance as ap
 from modules.common.runtime import Settings, fmt_dt, fmt_duration, fmt_kzt
 from modules.parking import create_module as parking
 from modules.yellow_line import create_module as yellow_line
@@ -41,13 +41,17 @@ def test_segments_intersect():
     assert not segments_intersect((15, 0), (15, 10), (0, 5), (10, 5))
 
 
-def test_plates():
-    assert normalize(" 123 авс-02 ") == "123ABC02"
-    assert normalize("") == "NA" and normalize(None) == "NA"
-    assert is_valid("123ABC02") and is_valid("123AB02") and is_valid("A123BCD")
-    assert not is_valid("123ABC21") and not is_valid("NA")
-    assert fuzzy_equal("123ABC02", "123A8C02") and not fuzzy_equal("123ABC02", "123A8D02")
-    assert not fuzzy_equal("NA", "NA")
+def test_appearance_only_disproves_identity():
+    white_sedan = ("car", "sedan", "white")
+    assert not ap.differs(white_sedan, ("car", "sedan", "white"))
+    assert not ap.differs(white_sedan, ("car", "sedan", "silver"))       # lighting: same family
+    assert not ap.differs(white_sedan, ("truck", "sedan", "white"))      # car/truck flicker is noise
+    assert not ap.differs(white_sedan, ("car", "unknown", "unknown"))    # unknown never differs
+    assert not ap.differs(white_sedan, None) and not ap.differs(None, None)
+    assert ap.differs(white_sedan, ("car", "sedan", "red"))
+    assert ap.differs(white_sedan, ("car", "pickup", "white"))
+    assert ap.differs(white_sedan, ("bus", "unknown", "white"))
+    assert not ap.differs(("car", "suv", "black"), ("car", "crossover", "grey"))
 
 
 def test_formatting_in_almaty():
@@ -65,3 +69,29 @@ def test_settings_dotted_and_nested():
     assert st.get("yl.grace_1_4", 60) == 45
     assert st.get("yl.limit_1_10", 300) == 300
     assert st.get("mrp_kzt") == 4325
+
+
+def test_get_engine_adds_columns_a_newer_model_gained():
+    """An existing DB created before YLViolation.category must keep working (no manual migration)."""
+    from sqlalchemy import inspect, text
+    from sqlalchemy.pool import StaticPool
+    from sqlmodel import create_engine
+
+    from modules.common.runtime import get_engine
+    from modules.yellow_line.models import YLViolation
+
+    eng = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    with eng.begin() as c:
+        c.execute(text("CREATE TABLE yl_violation (id INTEGER PRIMARY KEY, camera_id INTEGER, zone_id INTEGER, "
+                       "zone_kind VARCHAR, zone_label VARCHAR, track_id INTEGER, plate VARCHAR, plate_conf FLOAT, "
+                       "plate_manual BOOLEAN, vehicle_cls VARCHAR, body VARCHAR, colour VARCHAR, started_ts FLOAT, "
+                       "flagged_ts FLOAT, ended_ts FLOAT, duration_s FLOAT, limit_s FLOAT, status VARCHAR, "
+                       "reject_reason VARCHAR, decided_ts FLOAT, repeat BOOLEAN, fine_mrp INTEGER, fine_kzt INTEGER, "
+                       "snapshot_ids_json VARCHAR, end_snapshot_id INTEGER)"))
+
+    class S:
+        def setting(self, key, default=None):
+            return eng if key == "_db_engine" else default
+
+    get_engine(S(), [YLViolation])
+    assert "category" in {c["name"] for c in inspect(eng).get_columns("yl_violation")}

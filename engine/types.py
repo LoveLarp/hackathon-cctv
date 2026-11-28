@@ -79,9 +79,9 @@ class Track:
     last_ts: float
     speed_px_s: float            # smoothed centroid speed
     stationary_since: float | None   # ts when it became stationary, None if moving
-    plate: PlateRead | None = None   # best voted read so far
+    plate: PlateRead | None = None   # unused: plates are not analysed; always None
     attrs: VehicleAttrs | None = None
-    global_id: str | None = None     # cross-camera link id (plate-based), set by linker
+    global_id: str | None = None     # unused (cross-camera linking was plate-based and is gone); always None
 
     @property
     def anchor(self) -> Point:
@@ -116,7 +116,7 @@ class TrackUpdate:
 EventType = Literal[
     "zone_enter", "zone_exit", "stationary", "violation_candidate",
     "space_occupied", "space_freed", "gate_cross", "session_open", "session_close",
-    "camera_online", "camera_offline", "plate_blacklisted",
+    "camera_online", "camera_offline",
 ]
 
 

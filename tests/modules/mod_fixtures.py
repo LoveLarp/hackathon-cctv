@@ -6,8 +6,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from engine.types import (BodyType, Colour, Frame, PlateRead, Track, TrackUpdate, VehicleAttrs,
-                          VehicleClass, Zone)
+from engine.types import BodyType, Colour, Frame, Track, TrackUpdate, VehicleAttrs, VehicleClass, Zone
 
 DEFAULT_SETTINGS = {
     "mrp_kzt": 4325,
@@ -25,7 +24,6 @@ def _jpeg() -> bytes:
 @dataclass
 class FakeServices:
     zones_by_cam: dict[int, list[Zone]] = field(default_factory=dict)
-    categories: dict[str, str] = field(default_factory=dict)
     settings: dict = field(default_factory=lambda: {k: (dict(v) if isinstance(v, dict) else v)
                                                     for k, v in DEFAULT_SETTINGS.items()})
     clock: float = 1_764_150_000.0
@@ -40,9 +38,6 @@ class FakeServices:
         self.snapshots.append((update.frame.ts, track.track_id if track else None,
                                zone.id if zone else None, reason))
         return len(self.snapshots)
-
-    def plate_category(self, plate):
-        return self.categories.get(plate)
 
     def setting(self, key, default=None):
         return self.settings.get(key, default)
@@ -68,13 +63,13 @@ IMG = np.zeros((2, 2, 3), dtype=np.uint8)
 
 
 def make_track(camera_id=1, track_id=1, bbox=(100, 100, 200, 200), cls=VehicleClass.car,
-               ts=0.0, stationary_since=None, plate="123ABC02", plate_conf=0.9, global_id=None,
+               ts=0.0, stationary_since=None, attrs=True,
                body=BodyType.sedan, colour=Colour.white, first_ts=None) -> Track:
-    pr = PlateRead(text=plate, conf=plate_conf if plate != "NA" else 0.0, valid_kz=plate != "NA") if plate else None
+    """attrs=False: no vehicle description yet (the attribute model has not run)."""
     return Track(camera_id=camera_id, track_id=track_id, bbox=tuple(map(float, bbox)), cls=cls, conf=0.9,
                  first_ts=ts if first_ts is None else first_ts, last_ts=ts, speed_px_s=0.0 if stationary_since is not None else 40.0,
-                 stationary_since=stationary_since, plate=pr, attrs=VehicleAttrs(cls=cls, body=body, colour=colour),
-                 global_id=global_id)
+                 stationary_since=stationary_since,
+                 attrs=VehicleAttrs(cls=cls, body=body, colour=colour) if attrs else None)
 
 
 _seq = [0]

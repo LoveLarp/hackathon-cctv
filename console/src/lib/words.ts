@@ -9,22 +9,28 @@ export function useWords() {
     const key = `enum.${type}.${value}`
     return te(key) ? t(key) : value
   }
-  const describe = (x: { cls?: string | null; body?: string | null; colour?: string | null }): string =>
-    [
-      x.cls ? en('cls', x.cls) : '',
-      x.body && x.body !== 'unknown' ? en('body', x.body) : '',
-      x.colour && x.colour !== 'unknown' ? en('colour', x.colour) : '',
-    ].filter(Boolean).join(' · ')
+  /** How an operator names a car without a plate: "серый седан", "белый автобус". */
+  const describe = (x: { cls?: string | null; body?: string | null; colour?: string | null }): string => {
+    const colour = x.colour && x.colour !== 'unknown' ? en('colour', x.colour) : ''
+    const kind = x.body && x.body !== 'unknown' && x.cls !== 'bus' && x.cls !== 'truck' && x.cls !== 'motorcycle'
+      ? en('body', x.body)
+      : x.cls ? en('cls', x.cls).toLocaleLowerCase() : ''
+    const out = [colour, kind].filter(Boolean).join(' ')
+    return out ? out.charAt(0).toLocaleUpperCase() + out.slice(1) : t('car.unknown')
+  }
   const zoneCode = (k: ZoneKind | string): string =>
     k === 'yellow_1_4' ? '1.4' : k === 'yellow_1_10' ? '1.10' : k === 'yellow_1_17' ? '1.17' : ''
+  /** Plain durations: "10 с", "6 мин", "1 ч 5 мин". Seconds only under a minute. */
   const duration = (s: number): string => {
     const total = Math.max(0, Math.floor(s))
     const h = Math.floor(total / 3600)
     const m = Math.floor((total % 3600) / 60)
-    if (h) return t('time.h_m', { h, m })
-    if (m) return t('time.m_s', { m, s: total % 60 })
+    if (h) return m ? t('time.h_m', { h, m }) : t('time.h', { h })
+    if (m) return t('time.m', { m })
     return t('time.s', { s: total })
   }
+  /** "≈6 мин" for a time still to come. */
+  const about = (s: number): string => (s >= 60 ? '≈' : '') + duration(s >= 60 ? Math.round(s / 60) * 60 : s)
   const ago = (ts: number): string => {
     const d = Date.now() / 1000 - ts
     if (d < 60) return t('time.just_now')
@@ -32,5 +38,5 @@ export function useWords() {
     if (d < 86400) return t('time.h_ago', { n: Math.floor(d / 3600) })
     return t('time.d_ago', { n: Math.floor(d / 86400) })
   }
-  return { en, describe, zoneCode, duration, ago }
+  return { en, describe, zoneCode, duration, about, ago }
 }

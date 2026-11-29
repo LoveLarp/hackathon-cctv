@@ -20,7 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 
 
-def _wait_port(host: str, port: int, timeout: float = 30.0) -> bool:
+def _wait_port(host: str, port: int, timeout: float = 240.0) -> bool:
     end = time.time() + timeout
     while time.time() < end:
         try:

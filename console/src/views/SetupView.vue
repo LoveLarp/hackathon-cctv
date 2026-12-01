@@ -7,7 +7,7 @@ import type { ModuleName } from '../api/types'
 import { useSession } from '../stores/session'
 import { LANGS } from '../i18n'
 import { errorText } from '../lib/useAsync'
-import LangPicker from '../components/LangPicker.vue'
+import AuthLayout from '../components/AuthLayout.vue'
 
 const s = useSession()
 const router = useRouter()
@@ -49,14 +49,13 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="auth">
-    <form class="box" novalidate @submit.prevent="submit">
-      <div class="head">
+  <AuthLayout>
+    <form class="box surface-card" novalidate @submit.prevent="submit">
+      <header>
         <p class="kicker">{{ t('setup.kicker') }}</p>
-        <LangPicker />
-      </div>
-      <h1>{{ t('setup.title') }}</h1>
-      <p class="muted">{{ t('setup.intro') }}</p>
+        <h1>{{ t('setup.title') }}</h1>
+        <p class="page-subtitle">{{ t('setup.intro') }}</p>
+      </header>
 
       <fieldset class="group">
         <legend>{{ t('setup.admin') }}</legend>
@@ -85,10 +84,6 @@ async function submit(): Promise<void> {
       <fieldset class="group">
         <legend>{{ t('setup.modules') }}</legend>
         <label class="check mod">
-          <input v-model="modules" type="checkbox" value="yellow_line" />
-          <span><b>{{ t('module.yellow_line') }}</b><br /><span class="small muted">{{ t('setup.yl_desc') }}</span></span>
-        </label>
-        <label class="check mod">
           <input v-model="modules" type="checkbox" value="parking" />
           <span><b>{{ t('module.parking') }}</b><br /><span class="small muted">{{ t('setup.pk_desc') }}</span></span>
         </label>
@@ -99,36 +94,19 @@ async function submit(): Promise<void> {
         {{ busy ? t('setup.creating') : t('setup.submit') }}
       </button>
     </form>
-  </div>
+  </AuthLayout>
 </template>
 
 <style scoped>
-.auth {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px 16px;
-  background: var(--ground);
-}
 .box {
-  width: min(520px, 100%);
+  width: min(560px, 100%);
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-l);
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-}
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
+  padding: clamp(20px, 3vw, 32px);
 }
 .kicker {
+  margin-bottom: 5px;
   font-size: var(--fs-s);
   color: var(--muted);
   font-weight: 600;
@@ -169,9 +147,6 @@ legend {
   font-size: var(--fs-m);
 }
 @media (max-width: 480px) {
-  .box {
-    padding: 20px;
-  }
   .two {
     grid-template-columns: 1fr;
   }

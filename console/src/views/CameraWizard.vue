@@ -25,20 +25,20 @@ const form = reactive<CameraInput>({
 })
 const conn = reactive({ ip: '', port: 554 })
 const manualUrl = ref(false)
+const loadedCamera = ref(false)
 
-if (props.id) {
-  const cam = live.byId.get(Number(props.id))
-  if (cam) {
-    const { id: _id, health: _h, ...rest } = cam
-    Object.assign(form, rest)
-    const m = /@([\d.]+):(\d+)/.exec(cam.url)
-    if (m) {
-      conn.ip = m[1]
-      conn.port = Number(m[2])
-    }
-    manualUrl.value = !cam.preset
+watch(() => live.byId.get(Number(props.id)), (cam) => {
+  if (!cam || loadedCamera.value) return
+  const { id: _id, health: _health, frame_size: _size, ...input } = cam
+  Object.assign(form, input, { modules: [...input.modules] })
+  const match = /@([\d.]+):(\d+)/.exec(cam.url)
+  if (match) {
+    conn.ip = match[1]
+    conn.port = Number(match[2])
   }
-}
+  manualUrl.value = !cam.preset
+  loadedCamera.value = true
+}, { immediate: true })
 
 const sources: SourceType[] = ['rtsp', 'mjpeg', 'snapshot', 'usb', 'file']
 const brand = computed(() => presets.data.value?.find((p) => p.key === form.preset))
@@ -175,7 +175,9 @@ const urlPlaceholder: Record<SourceType, string> = {
       <h1>{{ editing ? t('wizard.edit_title') : t('wizard.title') }}</h1>
       <RouterLink :to="editing ? `/cameras/${id}` : '/cameras'" class="btn btn-quiet">{{ t('common.cancel') }}</RouterLink>
     </div>
-    <div class="wiz">
+    <StateBlock v-if="editing && !loadedCamera" :loading="!live.loaded" :error="live.error"
+      :empty="live.loaded" :empty-title="t('cameras.not_found')" icon="camera" @retry="live.loadCameras()" />
+    <div v-else class="wiz">
       <ol class="steps">
         <li v-for="st in steps" :key="st.n">
           <button type="button" :aria-current="step === st.n ? 'step' : undefined" :class="{ done: step > st.n }" @click="step = st.n">
@@ -333,7 +335,6 @@ const urlPlaceholder: Record<SourceType, string> = {
         </div>
         <div class="field mods">
           <span>{{ t('cameras.modules') }}</span>
-          <label class="check"><input v-model="form.modules" type="checkbox" value="yellow_line" />{{ t('module.yellow_line') }}</label>
           <label class="check"><input v-model="form.modules" type="checkbox" value="parking" />{{ t('module.parking') }}</label>
         </div>
         <div class="grid-form">
@@ -426,7 +427,7 @@ const urlPlaceholder: Record<SourceType, string> = {
   gap: 16px;
   padding: 22px;
   border: 1px solid var(--line);
-  border-radius: var(--r-m);
+  border-radius: var(--r-l);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }

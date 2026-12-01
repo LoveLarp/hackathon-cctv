@@ -63,7 +63,7 @@ const { t } = useI18n()
 }
 .sb-tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 8px;
 }
 .sb-tile {
@@ -110,6 +110,7 @@ const { t } = useI18n()
 .sb-text {
   color: var(--muted);
   max-width: 62ch;
+  overflow-wrap: anywhere;
 }
 .sb-actions {
   display: flex;
@@ -127,5 +128,9 @@ const { t } = useI18n()
 }
 .sb-error .sb-text {
   color: var(--ink-2);
+}
+@media (max-width: 440px) {
+  .sb-msg { padding: 14px 12px; gap: 10px; }
+  .sb-icon { width: 32px; height: 32px; }
 }
 </style>

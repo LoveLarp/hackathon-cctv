@@ -7,6 +7,7 @@ import { useAsync } from '../lib/useAsync'
 import { formatDate, formatKzt, groupDigits, localParts, startOfToday } from '../lib/format'
 import ParkingTabs from '../components/ParkingTabs.vue'
 import StateBlock from '../components/StateBlock.vue'
+import MetricCard from '../components/MetricCard.vue'
 import BarChart from '../components/BarChart.vue'
 import Icon from '../components/Icon.vue'
 
@@ -36,7 +37,7 @@ const kztAxis = (v: number) => (v >= 1000 ? `${groupDigits(v / 1000)} ${t('reven
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('module.parking') }}</h1>
+      <div class="spacer"><h1>{{ t('nav.reports') }}</h1><p class="page-subtitle">{{ t('workspace.reports') }}</p></div>
       <a class="btn" :href="api.sessionsExportUrl({}, s.lang)" target="_blank" rel="noopener"><Icon name="download" :size="16" />{{ t('common.export_csv') }}</a>
     </div>
     <ParkingTabs />
@@ -58,21 +59,23 @@ const kztAxis = (v: number) => (v >= 1000 ? `${groupDigits(v / 1000)} ${t('reven
       shape="block"
       @retry="q.run()"
     >
-      <p class="summary num">
-        {{ t('revenue.sum_line', { days }) }} <b>{{ formatKzt(total) }}</b> ·
-        {{ t('revenue.sessions_n', { n: groupDigits(sessions) }) }} ·
-        {{ t('revenue.avg') }} <b>{{ formatKzt(avg) }}</b>
-        <template v-if="best"> · {{ t('revenue.best') }} {{ formatDate(best.ts + 3600) }} ({{ formatKzt(best.amount_kzt) }})</template>
-      </p>
+      <section class="metric-grid report-metrics" :aria-label="t('nav.reports')">
+        <MetricCard :label="t('revenue.amount')" :value="formatKzt(total)" icon="signal" :detail="t('revenue.days', { n: days })" />
+        <MetricCard :label="t('nav.sessions')" :value="groupDigits(sessions)" icon="receipt" />
+        <MetricCard :label="t('revenue.daily_average')" :value="formatKzt(avg)" icon="calendar" />
+        <MetricCard :label="t('revenue.top_day')" :value="best ? formatKzt(best.amount_kzt) : null" icon="system"
+          :detail="best ? formatDate(best.ts + 3600) : undefined" />
+      </section>
       <template v-if="view === 'chart'">
-        <section class="block">
+        <section class="block surface-card">
           <h2>{{ t('revenue.by_day') }}</h2>
           <p class="small muted">{{ t('revenue.today_partial') }}</p>
-          <BarChart :points="pts.map((p) => ({ ts: p.ts, value: p.amount_kzt }))" :fmt="kztAxis" :x-label="dayLabel" highlight-last />
+          <BarChart :points="pts.map((p) => ({ ts: p.ts, value: p.amount_kzt }))" :label="t('revenue.by_day')" :fmt="kztAxis" :x-label="dayLabel" highlight-last />
         </section>
-        <section class="block">
+        <section class="block surface-card">
           <h2>{{ t('revenue.sessions_by_day') }}</h2>
-          <BarChart :points="pts.map((p) => ({ ts: p.ts, value: p.sessions }))" :fmt="(v) => groupDigits(v)" :x-label="dayLabel" :height="150" highlight-last />
+          <BarChart :points="pts.map((p) => ({ ts: p.ts, value: p.sessions }))" :label="t('revenue.sessions_by_day')"
+            :fmt="(v) => groupDigits(v)" :x-label="dayLabel" :height="150" highlight-last />
         </section>
       </template>
       <div v-else class="table-wrap">
@@ -92,22 +95,9 @@ const kztAxis = (v: number) => (v >= 1000 ? `${groupDigits(v / 1000)} ${t('reven
 </template>
 
 <style scoped>
-.summary {
-  margin-bottom: 16px;
-  color: var(--ink-2);
-}
-.summary b {
-  color: var(--ink);
-}
-.block {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--surface);
-  max-width: 980px;
-}
+.report-metrics { margin-bottom: 20px; }
 .block + .block {
-  margin-top: 14px;
+  margin-top: 16px;
 }
 .block h2 {
   margin-bottom: 2px;

@@ -1,47 +1,47 @@
-/*
-  Design contract — calm, low-strain operator console (long shifts, a modest PC):
-  - Soft warm off-white ground (never pure #fff), surfaces only a step lighter; a matching dark theme
-    in graphite (never pure black) for night shifts.
-  - Text is a soft charcoal, not black: body ink ≈ 13:1, muted ≥ 4.5:1 on every surface (WCAG AA).
-  - One gentle interactive accent: a muted steel blue, for primary actions, selection and focus.
-  - Road-marking yellow (--marking) is reserved for drawing the 1.4 / 1.10 / 1.17 markings on video and
-    in swatches, so "yellow" always means "a yellow line", never "a button".
-  - State colours (ok / warn / due / offline) are desaturated, distinguishable by hue and lightness, and
-    always paired with text or shape; their -soft variants are quiet chip backgrounds.
-  - Fewer lines: separation comes from surface vs ground first, hairlines second.
-  - Radii 6 (controls, chips), 10 (frames, panels), 14 (dialogs, sheets). Shadows are single, cheap layers.
-  - No blur, no backdrop-filter, no large animated effects (Celeron-class hardware).
-*/
 :root {
-  /* surfaces */
-  --ground: #f4f3ef;
-  --surface: #fbfaf8;
-  --sunken: #ebe9e3;
-  --hover: #efede8;
-  --line: #e4e1da;
-  --line-strong: #d3cfc6;
-  /* borders of inputs, selects, checkboxes: ≥ 3:1 against the surface */
-  --line-field: #8e897f;
-
-  /* text */
-  --ink: #2b2a27;
-  --ink-2: #4d4a44;
-  --muted: #66625a;
-  --faint: #716d65;
-
-  /* the one accent */
-  --accent: #3a679a;
-  --accent-hover: #335d8c;
+  --brand: #233d4d;
+  --brand-secondary: #406579;
+  --brand-mint: #a9e2ca;
+  --on-brand: #e3edf3;
+  --sidebar-muted: #b7cbd7;
+  --sidebar-line: rgb(226 240 248 / 0.14);
+  --sidebar-hover: rgb(226 240 248 / 0.09);
+  --sidebar-active: #365568;
+  --ground: #f4f7f9;
+  --surface: #ffffff;
+  --sunken: #edf2f5;
+  --hover: #f0f5f8;
+  --line: #e2e8f0;
+  --line-strong: #cbd6e0;
+  --line-field: #8598a8;
+  --ink: var(--brand);
+  --ink-2: #405b6d;
+  --muted: #64748b;
+  --muted-on-ground: #5d6d82;
+  --faint: #65768a;
+  --accent: var(--brand);
+  --accent-hover: var(--brand-secondary);
   --accent-ink: #ffffff;
-  --accent-soft: #e3ebf4;
-  --accent-line: #3a679a;
-  --focus: #3a679a;
+  --accent-soft: #e9f0f5;
+  --accent-line: var(--brand-secondary);
+  --focus: #406579;
 
-  /* road markings (drawn on video, swatches) */
+  --available-color: #38a169;
+  --warning-color: #e9c46a;
+  --occupied-color: #e76f51;
+  --ok: #226947;
+  --warn: #795818;
+  --due: #a73b26;
+  --offline: #586a7a;
+  --ok-soft: #e9f6ef;
+  --warn-soft: #fdf4da;
+  --due-soft: #fbece7;
+  --paid: #785927;
+  --paid-soft: #f6eedf;
+
+  /* Separate colors for annotations drawn over camera footage. */
   --marking: #f2c200;
   --marking-rgb: 242 194 0;
-  /* yellow zones on video (frames are dark in both themes, so one set serves both):
-     strong yellow over a dark halo; orange while a car is counting, red while a violation is active */
   --zone-yellow: #ffd21a;
   --zone-yellow-rgb: 255 210 26;
   --zone-count: #ff8a1f;
@@ -49,24 +49,10 @@
   --zone-due: #ff3b30;
   --zone-due-rgb: 255 59 48;
   --zone-halo-rgb: 20 18 12;
-
-  /* state */
-  --ok: #2d7549;
-  --warn: #9a5711;
-  --due: #ae3832;
-  --offline: #6b6760;
-  --ok-soft: #e2efe6;
-  --warn-soft: #f5e9d8;
-  --due-soft: #f6e2df;
-  /* a paid parking session is normal business, not a problem: warm sand, never red */
-  --paid: #7a5a2b;
-  --paid-soft: #efe5d3;
-
-  /* camera frames are dark in both themes */
-  --frame-bg: #2a2b2d;
-  --on-frame: #f3f2ee;
-  --on-frame-rgb: 243 242 238;
-  --shade-rgb: 16 17 19;
+  --frame-bg: #1b303d;
+  --on-frame: #f3f7f9;
+  --on-frame-rgb: 243 247 249;
+  --shade-rgb: 16 29 38;
   --frame-accent: #8fb6e3;
   --frame-ok: #5fb37e;
   --frame-ok-rgb: 95 179 126;
@@ -80,77 +66,69 @@
   --frame-paid: #d8b47a;
   --frame-paid-rgb: 216 180 122;
 
-  --scrim: rgb(var(--shade-rgb) / 0.32);
-
-  /* shape */
-  --r-s: 6px;
-  --r-m: 10px;
-  --r-l: 14px;
+  --scrim: rgb(var(--shade-rgb) / 0.5);
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 16px;
   --r-pill: 999px;
-
-  /* spacing scale (4 px base) */
   --sp-1: 4px;
   --sp-2: 8px;
   --sp-3: 12px;
   --sp-4: 16px;
   --sp-5: 24px;
   --sp-6: 32px;
+  --control-h: 40px;
+  --control-h-s: 34px;
+  --page-gutter: clamp(16px, 2.5vw, 36px);
+  --sidebar-width: 240px;
+  --top-height: 64px;
+  --motion: 180ms ease;
+  --motion-pop: 200ms cubic-bezier(.2, .7, .3, 1);
 
-  /* hit targets */
-  --control-h: 38px;
-  --control-h-s: 32px;
-
-  /* type */
-  --font-ui: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'DejaVu Sans', sans-serif;
+  --font-ui: Inter, 'Segoe UI', system-ui, -apple-system, 'Noto Sans', 'DejaVu Sans', sans-serif;
   --font-plate: 'DIN 1451 Mittelschrift', 'Roboto Mono', 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
   --font-mono: ui-monospace, 'JetBrains Mono', 'DejaVu Sans Mono', monospace;
-
   --fs-xs: 12px;
   --fs-s: 13px;
   --fs-m: 15px;
-  --fs-l: 17px;
-  --fs-xl: 22px;
-  --lh: 1.55;
+  --fs-l: 19px;
+  --fs-xl: clamp(29px, 3vw, 40px);
+  --lh: 1.5;
 
-  --shadow-card: 0 1px 2px rgb(43 42 39 / 0.05);
-  --shadow-pop: 0 8px 24px -8px rgb(43 42 39 / 0.22);
+  --shadow-card: 0 1px 2px rgb(35 61 77 / 0.04);
+  --shadow-pop: 0 16px 40px -18px rgb(35 61 77 / 0.36), 0 2px 6px rgb(35 61 77 / 0.05);
   color-scheme: light;
 }
 
 :root[data-theme='dark'] {
-  --ground: #1c1e21;
-  --surface: #24272b;
-  --sunken: #191b1e;
-  --hover: #2c3035;
-  --line: #31353a;
-  --line-strong: #40454b;
-  --line-field: #6e747b;
-
-  --ink: #e3e5e8;
-  --ink-2: #c3c7cc;
-  --muted: #a0a6ad;
-  --faint: #8a9097;
-
-  --accent: #86aedb;
-  --accent-hover: #9bbde3;
-  --accent-ink: #14202e;
-  --accent-soft: #2a3a4d;
-  --accent-line: #86aedb;
-  --focus: #9bbde3;
-
-  --ok: #74c08f;
-  --warn: #e2a35e;
-  --due: #ec8b82;
-  --offline: #959aa1;
-  --ok-soft: #23362a;
-  --warn-soft: #3b3022;
-  --due-soft: #3e2727;
-  --paid: #d9b98a;
-  --paid-soft: #3a3226;
-
-  --frame-bg: #141517;
-  --scrim: rgb(0 0 0 / 0.45);
+  --ground: #131e26;
+  --surface: #1b2933;
+  --sunken: #243540;
+  --hover: #253844;
+  --line: #304451;
+  --line-strong: #405664;
+  --line-field: #718897;
+  --ink: #edf4f7;
+  --ink-2: #d1dee5;
+  --muted: #b0c0ce;
+  --muted-on-ground: var(--muted);
+  --faint: #a1b5c3;
+  --accent: #a9cede;
+  --accent-hover: #c2deeb;
+  --accent-ink: #142531;
+  --accent-soft: #263f4f;
+  --accent-line: #87b0c4;
+  --focus: #a9cede;
+  --ok: #92d5af;
+  --warn: #f0d48d;
+  --due: #f3aa9b;
+  --offline: #adbfca;
+  --ok-soft: #223d33;
+  --warn-soft: #403822;
+  --due-soft: #442c2a;
+  --paid: #e6cc9a;
+  --paid-soft: #3e3628;
   --shadow-card: none;
-  --shadow-pop: 0 10px 28px -8px rgb(0 0 0 / 0.55);
+  --shadow-pop: 0 12px 36px rgb(0 0 0 / 0.35);
   color-scheme: dark;
 }

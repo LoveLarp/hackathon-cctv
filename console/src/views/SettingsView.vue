@@ -59,7 +59,7 @@ async function changePassword(): Promise<void> {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('settings.title') }}</h1>
+      <div class="spacer"><h1>{{ t('settings.title') }}</h1><p class="page-subtitle">{{ t('workspace.settings') }}</p></div>
       <span v-if="dirty" class="chip warn">{{ t('geom.unsaved') }}</span>
       <button class="btn btn-primary" type="button" :disabled="!dirty || saving || !s.isAdmin" @click="save">{{ saving ? t('common.saving') : t('common.save') }}</button>
     </div>
@@ -74,7 +74,6 @@ async function changePassword(): Promise<void> {
           </div>
           <div class="field">
             <span>{{ t('settings.modules') }}</span>
-            <label class="check"><input v-model="form.modules_enabled" type="checkbox" value="yellow_line" />{{ t('module.yellow_line') }}</label>
             <label class="check"><input v-model="form.modules_enabled" type="checkbox" value="parking" />{{ t('module.parking') }}</label>
           </div>
         </fieldset>
@@ -120,10 +119,12 @@ async function changePassword(): Promise<void> {
   max-width: 900px;
 }
 fieldset {
+  min-inline-size: 0;
   margin: 0;
-  padding: 0 0 20px;
-  border: 0;
-  border-bottom: 1px solid var(--line);
+  padding: 16px 20px 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-l);
+  background: var(--surface);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -131,7 +132,7 @@ fieldset {
 legend {
   font-weight: 650;
   font-size: var(--fs-l);
-  padding-bottom: 10px;
+  padding: 0 8px;
 }
 .field > span:first-child {
   display: flex;

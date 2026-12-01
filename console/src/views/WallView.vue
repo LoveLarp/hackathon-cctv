@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useLive } from '../stores/live'
 import { useSession } from '../stores/session'
-import LiveFrame from '../components/LiveFrame.vue'
+import CameraFeedCard from '../components/CameraFeedCard.vue'
 import HealthStrip from '../components/HealthStrip.vue'
 import StateBlock from '../components/StateBlock.vue'
 import Icon from '../components/Icon.vue'
 
 const live = useLive()
 const s = useSession()
-const router = useRouter()
 const { t } = useI18n()
+const layouts = [1, 4, 9, 16]
 
 function pref(key: string, fallback: string): string {
   try {
@@ -21,7 +20,8 @@ function pref(key: string, fallback: string): string {
     return fallback
   }
 }
-const size = ref(Number(pref('console.wall.size', '4')))
+const storedSize = Number(pref('console.wall.size', '4'))
+const size = ref(layouts.includes(storedSize) ? storedSize : 4)
 const group = ref(pref('console.wall.group', ''))
 const page = ref(0)
 watch([size, group], ([a, b]) => {
@@ -33,208 +33,99 @@ watch([size, group], ([a, b]) => {
     /* storage blocked */
   }
 })
+watch(() => live.groups, (groups) => {
+  if (live.loaded && group.value && !groups.some((item) => item.name === group.value)) group.value = ''
+}, { immediate: true })
 
 const visible = computed(() => {
-  const g = live.groups.find((x) => x.name === group.value)
-  return live.cameras.filter((c) => !g || g.camera_ids.includes(c.id))
+  const selected = live.groups.find((item) => item.name === group.value)
+  return live.cameras.filter((camera) => !selected || selected.camera_ids.includes(camera.id))
 })
 const pages = computed(() => Math.max(1, Math.ceil(visible.value.length / size.value)))
 const shown = computed(() => visible.value.slice(page.value * size.value, (page.value + 1) * size.value))
 const cols = computed(() => Math.sqrt(size.value))
-// cameras can disappear (deleted, filtered out): never sit on a page past the end
-watch(pages, (n) => {
-  if (page.value > n - 1) page.value = n - 1
-})
-
-/** One quiet line under a tile, only when something is there: "2 машины в зоне", "5 из 8 мест занято". */
-function camSummary(id: number): string {
-  const ss = live.camSessions(id).length
-  return ss ? t('wall.parked', ss) : ''
-}
-const problems = computed(() => visible.value.filter((c) => c.enabled && c.health.state !== 'online'))
+const problems = computed(() => visible.value.filter((camera) => camera.enabled && camera.health.state !== 'online'))
+const online = computed(() => visible.value.filter((camera) => camera.enabled && camera.health.state === 'online').length)
+watch(pages, (count) => { if (page.value >= count) page.value = count - 1 })
 </script>
 
 <template>
-  <div class="wall">
-    <div class="bar">
-      <h1 class="sr-only">{{ t('nav.wall') }}</h1>
-      <div class="seg" role="group" :aria-label="t('wall.grid')">
-        <button v-for="n in [1, 4, 9, 16]" :key="n" type="button" :aria-pressed="size === n" :title="t('wall.grid_n', { n })" @click="size = n">
-          {{ n }}
-        </button>
-      </div>
-      <label class="grp">
-        <span class="sr-only">{{ t('wall.group') }}</span>
+  <div class="page">
+    <header class="page-head">
+      <div class="spacer"><h1>{{ t('nav.wall') }}</h1><p class="page-subtitle">{{ t('wall.subtitle') }}</p></div>
+      <RouterLink v-if="s.isAdmin" to="/cameras/new" class="btn btn-primary"><Icon name="plus" :size="17" />{{ t('cameras.add') }}</RouterLink>
+    </header>
+
+    <div class="toolbar feed-tools">
+      <label class="field group-field">
+        <span>{{ t('wall.group') }}</span>
         <select v-model="group" class="select">
           <option value="">{{ t('wall.all_groups') }}</option>
-          <option v-for="g in live.groups" :key="g.name" :value="g.name">{{ g.name }} ({{ g.camera_ids.length }})</option>
+          <option v-for="item in live.groups" :key="item.name" :value="item.name">{{ item.name }} ({{ item.camera_ids.length }})</option>
         </select>
       </label>
+      <div class="field">
+        <span>{{ t('wall.grid') }}</span>
+        <div class="seg" role="group" :aria-label="t('wall.grid')">
+          <button v-for="n in layouts" :key="n" type="button" :aria-pressed="size === n" :aria-label="t('wall.grid_n', { n })"
+            :title="t('wall.grid_n', { n })" @click="size = n">{{ n }}</button>
+        </div>
+      </div>
       <div v-if="pages > 1" class="pager">
-        <button class="btn btn-s btn-icon" type="button" :disabled="page === 0" :aria-label="t('common.prev')" @click="page--"><Icon name="left" :size="14" /></button>
+        <button class="btn btn-s btn-icon" type="button" :disabled="page === 0" :aria-label="t('common.prev')" @click="page--"><Icon name="left" :size="15" /></button>
         <span class="num small">{{ page + 1 }} / {{ pages }}</span>
-        <button class="btn btn-s btn-icon" type="button" :disabled="page >= pages - 1" :aria-label="t('common.next')" @click="page++"><Icon name="chevron" :size="14" /></button>
+        <button class="btn btn-s btn-icon" type="button" :disabled="page >= pages - 1" :aria-label="t('common.next')" @click="page++"><Icon name="chevron" :size="15" /></button>
       </div>
       <span class="spacer" />
-      <RouterLink v-if="s.isAdmin" to="/cameras/new" class="btn btn-s"><Icon name="plus" :size="14" />{{ t('cameras.add') }}</RouterLink>
+      <span v-if="live.loaded" class="chip ok">{{ t('wall.online_total', { online, total: visible.length }) }}</span>
     </div>
+
     <HealthStrip v-if="problems.length" :cameras="problems" class="health" />
-
-    <div class="body solo">
-      <section class="tiles-wrap" :aria-label="t('nav.wall')">
-        <StateBlock
-          :loading="live.loading && !live.loaded"
-          :error="live.error"
-          :empty="live.loaded && !live.cameras.length"
-          shape="tiles"
-          :rows="4"
-          :empty-title="t('wall.no_cameras')" icon="camera"
-          :empty-text="t('wall.no_cameras_text')"
-          @retry="live.loadCameras()"
-        >
-          <template #empty-action>
-            <RouterLink to="/cameras/new" class="btn btn-primary">{{ t('cameras.add_first') }}</RouterLink>
-          </template>
-          <p v-if="!visible.length" class="muted">{{ t('wall.none_in_filter') }}</p>
-          <div class="tiles" :style="{ '--cols': cols }">
-            <article
-              v-for="c in shown"
-              :key="c.id"
-              class="tile"
-              tabindex="0"
-              role="link"
-              :aria-label="c.name"
-              @click="router.push(`/cameras/${c.id}`)"
-              @keydown.enter="router.push(`/cameras/${c.id}`)"
-            >
-              <LiveFrame
-                :camera="c"
-                :zones="live.camZones(c.id)"
-                :tracks="live.camTracks(c.id)"
-                :sessions="live.camSessions(c.id)"
-                :compact="size > 1"
-              />
-              <footer class="tile-foot">
-                <span class="tname">{{ c.name }}</span>
-                <span v-if="camSummary(c.id)" class="tsum small">{{ camSummary(c.id) }}</span>
-              </footer>
-            </article>
-          </div>
-        </StateBlock>
-      </section>
-
-    </div>
+    <StateBlock :loading="live.loading && !live.loaded" :error="live.error" :empty="live.loaded && !visible.length"
+      shape="tiles" :rows="4" icon="camera" :empty-title="t(live.cameras.length ? 'wall.none_in_group' : 'wall.no_cameras')"
+      :empty-text="live.cameras.length ? undefined : t('wall.no_cameras_text')" @retry="live.loadCameras()">
+      <template v-if="s.isAdmin || live.cameras.length" #empty-action>
+        <button v-if="live.cameras.length" class="btn" type="button" @click="group = ''">{{ t('wall.all_groups') }}</button>
+        <RouterLink v-else to="/cameras/new" class="btn btn-primary">{{ t('cameras.add_first') }}</RouterLink>
+      </template>
+      <details class="overlay-key">
+        <summary>{{ t('wall.overlay_legend') }}</summary>
+        <ul>
+          <li><span class="sample outline" />{{ t('wall.overlay_space') }}</li>
+          <li><span class="sample parked" />{{ t('wall.overlay_parked') }}</li>
+          <li><span class="sample billable" />{{ t('wall.overlay_billable') }}</li>
+        </ul>
+      </details>
+      <div class="tiles" :style="{ '--cols': cols }">
+        <CameraFeedCard v-for="camera in shown" :key="camera.id" :camera="camera" :compact="size > 1" />
+      </div>
+    </StateBlock>
   </div>
 </template>
 
 <style scoped>
-.wall {
-  padding: 14px 20px 28px;
+.feed-tools { align-items: flex-end; }
+.feed-tools .seg { min-height: var(--control-h); }
+.feed-tools .chip { align-self: center; }
+.group-field { max-width: min(270px, 100%); }
+.pager { display: flex; gap: 8px; align-items: center; min-height: var(--control-h); }
+.health { margin-bottom: 16px; }
+.overlay-key { margin-bottom: 16px; color: var(--muted-on-ground); font-size: var(--fs-s); }
+.overlay-key summary { width: fit-content; cursor: pointer; color: var(--ink-2); font-weight: 650; }
+.overlay-key ul { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0 0; padding: 0; list-style: none; }
+.overlay-key li { display: flex; align-items: center; gap: 6px; }
+.sample { width: 15px; height: 11px; flex: none; border: 2px solid var(--line-field); border-radius: 3px; }
+.sample.parked { border-color: var(--frame-ok); background: var(--ok-soft); }
+.sample.billable { border-color: var(--frame-paid); background: var(--paid-soft); }
+.tiles { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1240px) {
+  .tiles { grid-template-columns: repeat(min(var(--cols), 3), minmax(0, 1fr)); }
 }
-.bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin-bottom: 12px;
-}
-.bar .seg button {
-  min-width: 34px;
-}
-.grp .select {
-  min-height: var(--control-h-s);
-  padding-top: 4px;
-  padding-bottom: 4px;
-  width: auto;
-  max-width: 240px;
-}
-.pager {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.health {
-  margin-bottom: 14px;
-}
-.body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 360px;
-  gap: 14px;
-  align-items: start;
-}
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  gap: 12px;
-}
-.tile {
-  cursor: pointer;
-  border-radius: var(--r-m);
-  outline-offset: 2px;
-}
-.tile:hover .tname {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.tile-foot {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 2px 10px;
-  padding: 6px 2px 0;
-}
-.tname {
-  font-weight: 650;
-  margin-right: auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.tsum {
-  color: var(--muted);
-}
-.rail {
-  position: sticky;
-  top: 66px;
-  max-height: calc(100vh - 80px);
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--surface);
-  box-shadow: var(--shadow-card);
-}
-.rail {
-  overflow-y: auto;
-  padding: 12px 14px;
-}
-.body.solo {
-  grid-template-columns: minmax(0, 1fr);
-}
-@media (max-width: 1180px) {
-  .body {
-    grid-template-columns: minmax(0, 1fr) 300px;
-  }
-}
-@media (max-width: 900px) {
-  .body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .rail {
-    position: static;
-    max-height: none;
-  }
-  .tiles {
-    grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr));
-  }
+@media (max-width: 860px) {
+  .tiles { grid-template-columns: repeat(min(var(--cols), 2), minmax(0, 1fr)); }
 }
 @media (max-width: 560px) {
-  .wall {
-    padding: 8px 16px 24px;
-  }
-  .tiles {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  .tiles { grid-template-columns: minmax(0, 1fr); }
+  .feed-tools > .spacer { display: none; }
 }
 </style>

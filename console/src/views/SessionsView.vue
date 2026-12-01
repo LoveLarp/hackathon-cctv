@@ -62,8 +62,8 @@ const where = (x: SessionDTO) => {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('module.parking') }}</h1>
-      <a class="btn btn-s" :href="api.sessionsExportUrl(query, s.lang)" target="_blank" rel="noopener"><Icon name="download" :size="14" />{{ t('common.export_csv') }}</a>
+      <div class="spacer"><h1>{{ t('nav.sessions') }}</h1><p class="page-subtitle">{{ t('workspace.sessions') }}</p></div>
+      <a class="btn" :href="api.sessionsExportUrl(query, s.lang)" target="_blank" rel="noopener"><Icon name="download" :size="16" />{{ t('common.export_csv') }}</a>
     </div>
     <ParkingTabs />
     <div class="toolbar">
@@ -71,13 +71,13 @@ const where = (x: SessionDTO) => {
         <button type="button" :aria-pressed="view === 'table'" @click="view = 'table'">{{ t('pk.view_table') }}</button>
         <button type="button" :aria-pressed="view === 'cars'" @click="view = 'cars'">{{ t('pk.view_cars') }}</button>
       </div>
-      <label class="field"><span class="sr-only">{{ t('common.status') }}</span>
+      <label class="field"><span>{{ t('common.status') }}</span>
         <select v-model="state" class="select" :aria-label="t('common.status')">
           <option value="">{{ t('pk.all_states') }}</option>
           <option v-for="st in ['grace', 'billable', 'closed']" :key="st" :value="st">{{ en('session', st) }}</option>
         </select>
       </label>
-      <label class="field"><span class="sr-only">{{ t('common.day') }}</span><input v-model="day" class="input" type="date" :aria-label="t('common.day')" /></label>
+      <label class="field"><span>{{ t('common.day') }}</span><input v-model="day" class="input" type="date" /></label>
       <span class="spacer" />
       <span v-if="rows.length" class="small muted num">{{ t('pk.rows_total', { n: rows.length }) }} · <b class="ink">{{ formatKzt(sum) }}</b></span>
     </div>

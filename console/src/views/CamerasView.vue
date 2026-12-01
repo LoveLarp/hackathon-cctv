@@ -11,6 +11,7 @@ import { useWords } from '../lib/words'
 import StateBlock from '../components/StateBlock.vue'
 import ZoneSwatch from '../components/ZoneSwatch.vue'
 import Icon from '../components/Icon.vue'
+import CameraStatus from '../components/CameraStatus.vue'
 
 const live = useLive()
 const s = useSession()
@@ -19,10 +20,6 @@ const { t } = useI18n()
 const { en } = useWords()
 const confirmDelete = ref<number | null>(null)
 
-function tone(c: Camera): string {
-  if (!c.enabled) return 'off'
-  return { online: 'ok', connecting: 'warn', offline: 'due', disabled: 'off' }[c.health.state]
-}
 function kinds(id: number): string[] {
   return [...new Set((live.zones[id] ?? []).map((z) => z.kind))]
 }
@@ -53,7 +50,7 @@ async function remove(id: number): Promise<void> {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('nav.cameras') }}</h1>
+      <div class="spacer"><h1>{{ t('nav.cameras') }}</h1><p class="page-subtitle">{{ t('workspace.cameras') }}</p></div>
       <RouterLink v-if="s.isAdmin" to="/cameras/new" class="btn btn-primary"><Icon name="plus" :size="16" />{{ t('cameras.add') }}</RouterLink>
     </div>
     <StateBlock
@@ -64,11 +61,11 @@ async function remove(id: number): Promise<void> {
       :empty-text="t('wall.no_cameras_text')"
       @retry="live.loadCameras()"
     >
-      <template #empty-action>
+      <template v-if="s.isAdmin" #empty-action>
         <RouterLink to="/cameras/new" class="btn btn-primary">{{ t('cameras.add_first') }}</RouterLink>
       </template>
       <div class="table-wrap">
-        <table class="table">
+        <table class="table" role="table">
           <thead>
             <tr>
               <th>{{ t('cameras.name') }}</th>
@@ -86,21 +83,21 @@ async function remove(id: number): Promise<void> {
                 <RouterLink :to="`/cameras/${c.id}`" class="cname">{{ c.name }}</RouterLink>
                 <p class="small muted">{{ c.location }} · {{ c.preset ? c.preset.toUpperCase() : c.source_type.toUpperCase() }}</p>
               </td>
-              <td>{{ c.group }}</td>
-              <td>
+              <td :data-label="t('cameras.group')">{{ c.group || '—' }}</td>
+              <td :data-label="t('cameras.modules')">
                 <span v-for="m in c.modules" :key="m" class="chip plain mod">{{ t(`module.${m}`) }}</span>
+                <span v-if="!c.modules.length" class="muted">—</span>
               </td>
-              <td>
+              <td :data-label="t('cameras.geometry')">
                 <span v-if="!kinds(c.id).length" class="muted small">{{ t('cameras.no_zones') }}</span>
                 <span v-for="k in kinds(c.id)" :key="k" class="zk" :title="en('zone', k)">
                   <ZoneSwatch :kind="k" :width="22" /><span class="num small">{{ count(c.id, k) }}</span>
                 </span>
               </td>
               <td>
-                <span class="chip" :class="tone(c)">{{ t(`health.${c.enabled ? c.health.state : 'disabled'}`) }}</span>
-                <p v-if="c.health.error && c.enabled" class="small muted err">{{ c.health.error }}</p>
+                <CameraStatus :camera="c" />
               </td>
-              <td class="r num">{{ c.health.state === 'online' ? c.health.fps.toFixed(1) : '—' }}</td>
+              <td class="r num" :data-label="t('health.fps')">{{ c.health.state === 'online' ? c.health.fps.toFixed(1) : '—' }}</td>
               <td class="acts">
                 <template v-if="confirmDelete === c.id">
                   <span class="small">{{ t('cameras.delete_q') }}</span>
@@ -138,9 +135,6 @@ async function remove(id: number): Promise<void> {
   gap: 3px;
   margin-right: 8px;
 }
-.err {
-  max-width: 220px;
-}
 /* a flex <td> stops being a table cell: its border and height drift from the row */
 .acts {
   text-align: right;
@@ -148,5 +142,26 @@ async function remove(id: number): Promise<void> {
 }
 .acts > * + * {
   margin-left: 6px;
+}
+@media (max-width: 720px) {
+  .table-wrap { overflow: visible; border: 0; background: transparent; box-shadow: none; }
+  .table { display: block; }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody { display: grid; gap: 12px; }
+  .table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(96px, auto);
+    gap: 10px 16px;
+    padding: 16px;
+    border: 1px solid var(--line);
+    border-radius: var(--r-l);
+    background: var(--surface);
+  }
+  .table tbody td { display: block; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .table tbody tr:hover td { background: transparent; }
+  td:nth-child(5) { grid-area: 1 / 2; justify-self: end; }
+  td[data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); }
+  .table td.acts { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 6px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); white-space: normal; }
+  .acts > * + * { margin-left: 0; }
 }
 </style>

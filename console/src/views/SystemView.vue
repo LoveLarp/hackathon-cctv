@@ -3,17 +3,20 @@ import { onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
 import { useLive } from '../stores/live'
+import { useSession } from '../stores/session'
 import { useAsync } from '../lib/useAsync'
 import { formatTime, groupDigits } from '../lib/format'
 import { useWords } from '../lib/words'
 import StateBlock from '../components/StateBlock.vue'
+import MetricCard from '../components/MetricCard.vue'
 import Icon from '../components/Icon.vue'
 
 const live = useLive()
+const s = useSession()
 const { t } = useI18n()
 const { en } = useWords()
 const h = useAsync(() => api.systemHealth())
-const logs = useAsync(() => api.systemLogs(200))
+const logs = useAsync(() => api.systemLogs(200), s.isAdmin)
 const timer = window.setInterval(() => void h.run(), 5000)
 onBeforeUnmount(() => window.clearInterval(timer))
 
@@ -34,17 +37,19 @@ function logTone(line: string): string {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('system.title') }}</h1>
-      <button class="btn" type="button" @click="h.run(); logs.run()"><Icon name="refresh" :size="16" />{{ t('common.refresh') }}</button>
+      <div class="spacer"><h1>{{ t('system.title') }}</h1><p class="page-subtitle">{{ t('workspace.system') }}</p></div>
+      <button class="btn" type="button" @click="h.run(); s.isAdmin && logs.run()"><Icon name="refresh" :size="16" />{{ t('common.refresh') }}</button>
     </div>
     <StateBlock :loading="h.loading.value && !h.data.value" :error="h.error.value" :rows="5" @retry="h.run()">
       <template v-if="h.data.value">
-        <dl class="facts num">
-          <div><dt>{{ t('system.cpu') }}</dt><dd>{{ h.data.value.cpu_pct }}%</dd><span class="meter"><span :style="{ width: `${h.data.value.cpu_pct}%` }" :class="{ hot: h.data.value.cpu_pct > 85 }" /></span></div>
-          <div><dt>{{ t('system.mem') }}</dt><dd>{{ groupDigits(h.data.value.mem_mb) }} MB</dd></div>
-          <div><dt>{{ t('system.uptime') }}</dt><dd>{{ uptime(h.data.value.uptime_s) }}</dd></div>
-          <div><dt>{{ t('shell.live') }}</dt><dd>{{ live.socketStatus === 'open' ? t('system.ws_open') : t('shell.reconnecting') }}</dd></div>
-        </dl>
+        <section class="metric-grid" :aria-label="t('dashboard.system_status')">
+          <MetricCard :label="t('system.cpu')" :value="t('dashboard.percent', { n: h.data.value.cpu_pct })"
+            icon="system" :tone="h.data.value.cpu_pct > 85 ? 'warn' : 'neutral'" />
+          <MetricCard :label="t('system.mem')" :value="`${groupDigits(h.data.value.mem_mb)} MB`" icon="grid" />
+          <MetricCard :label="t('system.uptime')" :value="uptime(h.data.value.uptime_s)" icon="history" />
+          <MetricCard :label="t('dashboard.connection')" :value="t(live.socketStatus === 'open' ? 'dashboard.connected' : 'shell.reconnecting')"
+            icon="signal" :tone="live.socketStatus === 'open' ? 'ok' : 'warn'" />
+        </section>
 
         <section class="section">
           <h2>{{ t('system.workers') }}</h2>
@@ -63,7 +68,7 @@ function logTone(line: string): string {
         </section>
 
         <section class="section">
-          <h2>{{ t('nav.cameras') }}</h2>
+          <h2>{{ t('common.all_cameras') }}</h2>
           <div class="table-wrap">
             <table class="table num">
               <thead><tr><th>{{ t('cameras.name') }}</th><th>{{ t('common.status') }}</th><th class="r">{{ t('health.fps') }}</th><th class="r">{{ t('health.latency') }}</th><th>{{ t('health.last_frame') }}</th><th class="r">{{ t('cameras.infer_size') }}</th><th>{{ t('cameras.source') }}</th></tr></thead>
@@ -84,7 +89,7 @@ function logTone(line: string): string {
       </template>
     </StateBlock>
 
-    <section class="section">
+    <section v-if="s.isAdmin" class="section">
       <h2>{{ t('system.logs') }}</h2>
       <StateBlock :loading="logs.loading.value && !logs.data.value" :error="logs.error.value" :empty="!!logs.data.value && !logs.data.value.length" :empty-title="t('system.no_logs')" icon="file" @retry="logs.run()">
         <pre class="logs mono"><span v-for="(l, i) in logs.data.value ?? []" :key="i" :class="logTone(l)">{{ l }}
@@ -95,21 +100,6 @@ function logTone(line: string): string {
 </template>
 
 <style scoped>
-.facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 40px;
-  margin: 0;
-}
-.facts dt {
-  font-size: var(--fs-s);
-  color: var(--muted);
-}
-.facts dd {
-  margin: 0;
-  font-size: var(--fs-xl);
-  font-weight: 700;
-}
 .meter {
   display: inline-block;
   width: 90px;

@@ -85,7 +85,7 @@ async function removeKey(id: number): Promise<void> {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('users.title') }}</h1>
+      <div class="spacer"><h1>{{ t('users.title') }}</h1><p class="page-subtitle">{{ t('workspace.users') }}</p></div>
       <button class="btn btn-primary" type="button" @click="draft = { username: '', password: '', role: 'operator', language: s.lang }"><Icon name="plus" :size="16" />{{ t('users.add') }}</button>
     </div>
     <form v-if="draft" class="panel form" @submit.prevent="create">

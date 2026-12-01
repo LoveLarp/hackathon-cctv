@@ -20,7 +20,7 @@ function fresh(c: Camera): string {
 <template>
   <ul class="strip" :aria-label="t('health.strip')">
     <li v-for="c in cameras" :key="c.id">
-      <RouterLink :to="`/cameras/${c.id}`" class="cell" :class="`h-${tone(c)}`" :title="c.health.error ?? c.name">
+      <RouterLink :to="`/cameras/${c.id}`" class="cell" :class="`h-${tone(c)}`" :title="c.name">
         <span class="sq" />
         <span class="name">{{ c.name }}</span>
         <span v-if="c.enabled && c.health.state === 'online'" class="num m">{{ c.health.fps.toFixed(1) }} {{ t('health.fps') }} · {{ c.health.latency_ms }} {{ t('health.ms') }} · {{ fresh(c) }}</span>

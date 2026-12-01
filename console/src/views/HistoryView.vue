@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api'
@@ -15,10 +15,17 @@ const route = useRoute()
 const { t } = useI18n()
 const { describe, en } = useWords()
 
+const cameraFilter = () => Number(route.query.camera_id) || ('' as const)
+const dayFilter = () => typeof route.query.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.day)
+  ? route.query.day : isoDay(Date.now() / 1000)
 const f = ref({
-  camera_id: route.query.camera_id ? Number(route.query.camera_id) : ('' as number | ''),
+  camera_id: cameraFilter(),
   colour: '', body: '', module: '', reason: '',
-  day: isoDay(Date.now() / 1000),
+  day: dayFilter(),
+})
+watch(() => route.query, () => {
+  f.value.camera_id = cameraFilter()
+  f.value.day = dayFilter()
 })
 const from = computed(() => dayStart(f.value.day))
 const to = computed(() => from.value + 86400)
@@ -34,18 +41,22 @@ let timer: number | undefined
 watch(() => ({ ...f.value }), () => {
   window.clearTimeout(timer)
   timer = window.setTimeout(() => {
-    limit.value = 120
-    void q.run()
+    if (limit.value === 120) void q.run()
+    else limit.value = 120
     void tl.run()
   }, 250)
 }, { deep: true })
 watch(limit, () => void q.run())
+onBeforeUnmount(() => window.clearTimeout(timer))
 
 const items = computed(() => [...(q.data.value?.items ?? [])].sort((a, b) => a.ts - b.ts))
 const scrub = ref<number | null>(null)
+watch(() => route.query.snapshot, () => { scrub.value = null })
 const current = computed<Snapshot | null>(() => {
   const list = items.value
   if (!list.length) return null
+  const linked = list.find((item) => item.id === Number(route.query.snapshot))
+  if (linked && scrub.value === null) return linked
   const target = scrub.value ?? list[list.length - 1].ts
   return list.reduce((b, x) => (Math.abs(x.ts - target) < Math.abs(b.ts - target) ? x : b), list[0])
 })
@@ -90,7 +101,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
 
 <template>
   <div class="page">
-    <div class="page-head"><h1>{{ t('history.title') }}</h1></div>
+    <header class="page-head"><div><h1>{{ t('nav.history') }}</h1><p class="page-subtitle">{{ t('workspace.history') }}</p></div></header>
     <div class="toolbar">
       <label class="field"><span>{{ t('common.day') }}</span><input v-model="f.day" class="input" type="date" /></label>
       <label class="field"><span>{{ t('common.camera') }}</span>
@@ -117,7 +128,8 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
       </label>
     </div>
 
-    <section class="timeline" :aria-label="t('history.timeline')">
+    <section class="timeline surface-card" :aria-label="t('history.timeline')">
+      <h2>{{ t('history.timeline') }}</h2>
       <div class="tl-head small">
         <span class="muted">{{ formatDate(from) }}</span>
         <span class="muted">{{ t('history.scrub_hint') }}</span>
@@ -135,6 +147,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
         @pointerdown="down"
         @pointermove="move"
         @pointerup="up"
+        @pointercancel="up"
         @keydown.left.prevent="step(-1)"
         @keydown.right.prevent="step(1)"
       >
@@ -168,7 +181,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
         <figure class="big">
           <img :src="api.photoUrl(current.id, 'frame')" alt="" />
         </figure>
-        <aside class="meta">
+        <aside class="meta surface-card">
           <p class="when num"><b>{{ formatTime(current.ts, true) }}</b> <span class="muted">{{ formatDate(current.ts) }}</span></p>
           <p class="chip plain">{{ en('reason', current.reason) }}</p>
           <div class="crops">
@@ -213,16 +226,16 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
   min-width: 130px;
 }
 .timeline {
-  margin-bottom: 16px;
-  padding: 10px 12px 26px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--surface);
+  margin-bottom: 24px;
+  padding-bottom: 24px;
 }
+.timeline h2 { margin-bottom: 10px; }
 .tl-head {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 6px;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-bottom: 23px;
 }
 .tl-bar {
   position: relative;
@@ -370,5 +383,10 @@ dd {
   .viewer {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+@media (max-width: 500px) {
+  .toolbar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 12px; }
+  .toolbar .field { min-width: 0; }
+  .tl-axis span:nth-child(even) { display: none; }
 }
 </style>

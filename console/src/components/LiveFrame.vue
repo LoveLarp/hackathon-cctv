@@ -7,6 +7,7 @@ import { formatClock, formatKzt, formatTime } from '../lib/format'
 import { gateArrow, labelAnchor, pointsAttr } from '../lib/zones'
 import { useWords } from '../lib/words'
 import { placeLabels, type LabelIn } from '../lib/overlayLabels'
+import Icon from './Icon.vue'
 
 const props = withDefaults(defineProps<{
   camera: Camera
@@ -25,6 +26,7 @@ const hostW = ref(0)
 const canvas = ref<HTMLCanvasElement | null>(null)
 const img = ref<HTMLImageElement | null>(null)
 const imgFailed = ref(false)
+const frameReady = ref(false)
 const state = computed(() => (props.camera.enabled ? props.camera.health.state : 'disabled'))
 const live = computed(() => state.value === 'online')
 
@@ -64,7 +66,9 @@ const W = computed(() => (source.value.kind === 'canvas' ? source.value.width : 
 const H = computed(() => (source.value.kind === 'canvas' ? source.value.height : (fullSize.value ?? natural.value)[1]))
 function readNatural(): void {
   const im = img.value
-  if (!live.value || !im?.naturalWidth || fullSize.value) return
+  if (!live.value || !im?.naturalWidth) return
+  frameReady.value = true
+  if (fullSize.value) return
   if (im.naturalWidth !== natural.value[0] || im.naturalHeight !== natural.value[1]) natural.value = [im.naturalWidth, im.naturalHeight]
 }
 
@@ -227,6 +231,7 @@ function onImg(): void {
 }
 function onImgError(): void {
   imgFailed.value = true
+  frameReady.value = false
   window.clearTimeout(retryTimer)
   const delay = Math.min(30000, 2000 * 2 ** failures++)
   retryTimer = window.setTimeout(() => retry.value++, delay)
@@ -279,21 +284,24 @@ watch(live, (on, was) => {
 
     <div v-for="l in labels" :key="l.key" class="lbl" :class="l.cls" :style="{ left: `${l.left}%`, top: `${l.top}%` }">{{ l.text }}</div>
 
-    <div v-if="state !== 'online' || imgFailed" class="cover">
+    <div v-if="state !== 'online' || imgFailed || (source.kind === 'img' && !frameReady)" class="cover">
       <template v-if="state === 'connecting'">
+        <Icon name="refresh" :size="22" />
         <span class="chip warn">{{ t('health.connecting') }}</span>
-        <span v-if="!compact && camera.health.error" class="small">{{ camera.health.error }}</span>
       </template>
       <template v-else-if="state === 'disabled'">
+        <Icon name="camera" :size="22" />
         <span class="chip off">{{ t('health.disabled') }}</span>
       </template>
-      <template v-else>
-        <span class="chip due">{{ t('health.offline') }}</span>
+      <template v-else-if="state === 'offline' || imgFailed">
+        <Icon name="unplug" :size="22" />
+        <span class="chip due">{{ t(imgFailed && live ? 'wall.feed_error' : 'health.offline') }}</span>
         <span class="small">
           <template v-if="camera.health.last_frame_ts">{{ t('health.last_frame') }} {{ formatTime(camera.health.last_frame_ts) }} · {{ ago(camera.health.last_frame_ts) }}</template>
-          <template v-else-if="!compact">{{ camera.health.error ?? t('health.no_frames') }}</template>
+          <template v-else-if="!compact">{{ t('health.no_frames') }}</template>
         </span>
       </template>
+      <span v-else class="chip off">{{ t('state.loading') }}</span>
     </div>
     <slot />
   </div>
@@ -457,6 +465,9 @@ img.layer {
   padding: 12px;
 }
 .cover .chip {
-  background: rgb(var(--shade-rgb) / 0.7);
+  background: rgb(var(--shade-rgb) / 0.86);
+  color: var(--on-frame);
 }
+.cover .chip.warn::before { color: var(--warning-color); }
+.cover .chip.due::before { color: var(--occupied-color); }
 </style>

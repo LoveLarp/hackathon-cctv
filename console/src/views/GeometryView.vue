@@ -106,7 +106,7 @@ onBeforeRouteLeave(() => (dirty.value ? window.confirm(t('geom.leave_q')) : true
   <div class="page geo">
     <div class="page-head">
       <div class="title">
-        <RouterLink :to="`/cameras/${id}`" class="small muted back"><Icon name="left" :size="14" />{{ cam?.name ?? t('nav.cameras') }}</RouterLink>
+        <RouterLink :to="`/cameras/${id}`" class="text-link"><Icon name="left" :size="14" />{{ cam?.name ?? t('nav.cameras') }}</RouterLink>
         <h1>{{ t('geom.title') }}</h1>
       </div>
       <span v-if="dirty" class="chip warn">{{ t('geom.unsaved') }}</span>
@@ -124,7 +124,7 @@ onBeforeRouteLeave(() => (dirty.value ? window.confirm(t('geom.leave_q')) : true
         :camera-id="cid"
         :kinds="kinds"
       />
-      <section class="copy">
+      <section class="copy surface-card">
         <h3>{{ t('geom.copy_title') }}</h3>
         <p class="small muted">{{ t('geom.copy_hint') }}</p>
         <div class="actions">
@@ -145,16 +145,8 @@ onBeforeRouteLeave(() => (dirty.value ? window.confirm(t('geom.leave_q')) : true
 .title {
   margin-right: auto;
 }
-.back {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  text-decoration: none;
-}
 .copy {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
+  margin-top: 24px;
   max-width: 640px;
 }
 .copy .actions {
@@ -162,6 +154,7 @@ onBeforeRouteLeave(() => (dirty.value ? window.confirm(t('geom.leave_q')) : true
 }
 .copy-sel {
   width: auto;
-  min-width: 240px;
+  min-width: min(240px, 100%);
+  max-width: 100%;
 }
 </style>

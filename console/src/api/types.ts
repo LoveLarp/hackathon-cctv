@@ -305,6 +305,7 @@ export interface Settings {
 }
 
 export interface SystemHealth {
+  engine?: string
   cpu_pct: number
   mem_mb: number
   workers: { id: number; busy_pct: number; infer_ms: number }[]

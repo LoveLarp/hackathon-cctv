@@ -3,6 +3,13 @@
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 })
 
 const paths: Record<string, string> = {
+  city: 'M2 17h16M3.5 17V9l4-2v10M7.5 17V4.5L12 2v15M12 17V8l4.5 2v7M9.7 7v.5m0 2.5v.5m0 2.5v.5',
+  sidebar: 'M3 4h14v12H3zM7.5 4v12',
+  globe: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0ZM3 10h14M10 3c-3.2 3.5-3.2 10.5 0 14m0-14c3.2 3.5 3.2 10.5 0 14',
+  calendar: 'M3.5 5h13v12h-13zM6.5 3v4m7-4v4M3.5 9h13',
+  arrow: 'M3.5 10h13m-5-5 5 5-5 5',
+  car: 'M4 14v2m12-2v2M3 10l2-5h10l2 5v4H3zm0 0h14M6 12h.5m7 0h.5',
+  unplug: 'M5 3l3 3m4 2 3 3m-7 2-3 3m10-8 2-2M6 8l6 6-1.5 1.5a3 3 0 0 1-4 0l-2-2a3 3 0 0 1 0-4zM3 3l14 14',
   plate: 'M2 5h16v10H2zM5 8v4M8 8h3M8 10h3M14 8v4',
   wall: 'M3 3h6v6H3zM11 3h6v6h-6zM3 11h6v6H3zM11 11h6v6h-6z',
   camera: 'M2.5 6.5h11v8h-11zM13.5 9l4-2.5v8l-4-2.5',

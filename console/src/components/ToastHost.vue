@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { useToast } from '../stores/toast'
+import Icon from './Icon.vue'
 
 const toast = useToast()
 </script>
 
 <template>
   <div class="toasts" aria-live="polite">
-    <div v-for="x in toast.items" :key="x.id" class="toast" :class="`t-${x.tone}`">{{ x.text }}</div>
+    <div v-for="x in toast.items" :key="x.id" class="toast" :class="`t-${x.tone}`">
+      <Icon :name="x.tone === 'ok' ? 'check' : x.tone === 'due' ? 'alerts' : 'dot'" /><span>{{ x.text }}</span>
+    </div>
   </div>
 </template>
 
@@ -22,19 +25,24 @@ const toast = useToast()
   max-width: min(380px, calc(100vw - 32px));
 }
 .toast {
-  padding: 9px 12px;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px 16px;
   border: 1px solid var(--line-strong);
-  border-radius: var(--r-s);
+  border-radius: var(--r-m);
   background: var(--surface);
   box-shadow: var(--shadow-pop);
   font-size: var(--fs-m);
-  animation: rise 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: rise var(--motion-pop);
+  overflow-wrap: anywhere;
 }
 .t-ok {
-  border-color: var(--ok);
+  color: var(--ok);
+  border-color: var(--ok-soft);
 }
 .t-due {
-  border-color: var(--due);
+  border-color: var(--due-soft);
   color: var(--due);
 }
 @keyframes rise {

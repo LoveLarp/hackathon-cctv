@@ -4,7 +4,8 @@ import { useSession } from './stores/session'
 const routes: RouteRecordRaw[] = [
   { path: '/setup', name: 'setup', component: () => import('./views/SetupView.vue'), meta: { bare: true, public: true } },
   { path: '/login', name: 'login', component: () => import('./views/LoginView.vue'), meta: { bare: true, public: true } },
-  { path: '/', name: 'wall', component: () => import('./views/WallView.vue') },
+  { path: '/', name: 'overview', component: () => import('./views/OverviewView.vue') },
+  { path: '/live', name: 'wall', component: () => import('./views/WallView.vue') },
   { path: '/cameras', name: 'cameras', component: () => import('./views/CamerasView.vue') },
   { path: '/cameras/new', name: 'camera-new', component: () => import('./views/CameraWizard.vue'), meta: { admin: true } },
   { path: '/cameras/:id', name: 'camera', component: () => import('./views/CameraDetail.vue'), props: true },
@@ -23,16 +24,20 @@ const routes: RouteRecordRaw[] = [
   { path: '/:rest(.*)*', redirect: '/' },
 ]
 
-export const router = createRouter({ history: createWebHashHistory(), routes })
+export const router = createRouter({
+  history: createWebHashHistory(),
+  routes,
+  scrollBehavior: (to, from, saved) => saved ?? (to.path !== from.path ? { top: 0 } : undefined),
+})
 
 router.beforeEach(async (to) => {
   const s = useSession()
   const needsSetup = await s.checkSetup()
   if (needsSetup) return to.name === 'setup' ? true : { name: 'setup' }
   if (!s.loggedIn) await s.tryLocalLogin()
-  if (to.name === 'setup') return { name: s.loggedIn ? 'wall' : 'login' }
+  if (to.name === 'setup') return { name: s.loggedIn ? 'overview' : 'login' }
   if (!to.meta.public && !s.loggedIn) return { name: 'login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} }
-  if (to.name === 'login' && s.loggedIn) return { name: 'wall' }
-  if (to.meta.admin && !s.isAdmin) return { name: 'wall' }
+  if (to.name === 'login' && s.loggedIn) return { name: 'overview' }
+  if (to.meta.admin && !s.isAdmin) return { name: 'overview' }
   return true
 })

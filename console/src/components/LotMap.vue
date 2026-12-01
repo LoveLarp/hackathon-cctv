@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { SessionDTO, Zone } from '../api/types'
+import type { Occupancy, SessionDTO, Zone } from '../api/types'
 import { centroid, pointsAttr } from '../lib/zones'
 import { formatKzt } from '../lib/format'
 import { useWords } from '../lib/words'
 
-// The lot as a plan: each bay is its own polygon from the camera. A bay shows its label and one number:
-// the minutes of free time left, or what the car owes. Paid is normal business, so it is warm, not red.
-// Clicking a bay opens the space panel (car photo, stats, earlier sessions).
-const props = withDefaults(defineProps<{ zones: Zone[]; sessions: SessionDTO[]; graceMin: number; selected?: number | null }>(), { selected: null })
+const props = withDefaults(defineProps<{
+  zones: Zone[]
+  sessions: SessionDTO[]
+  spaces?: Occupancy['by_camera'][number]['spaces']
+  graceMin: number
+  selected?: number | null
+}>(), { selected: null })
 const emit = defineEmits<{ select: [zoneId: number] }>()
 const { t } = useI18n()
 const { about } = useWords()
@@ -24,10 +27,12 @@ const box = computed(() => {
   return { x: Math.min(...xs) - pad, y: Math.min(...ys) - pad, w: Math.max(...xs) - Math.min(...xs) + pad * 2, h: Math.max(...ys) - Math.min(...ys) + pad * 2 }
 })
 const bySpace = computed(() => new Map(props.sessions.filter((s) => !s.exit_ts && s.space_zone_id).map((s) => [s.space_zone_id!, s])))
+const occupied = computed(() => new Set(props.spaces?.filter((space) => space.state === 'occupied').map((space) => space.zone_id)))
 function state(z: Zone): string {
   const s = bySpace.value.get(z.id)
-  if (!s) return 'free'
-  return s.state === 'billable' && s.amount_kzt > 0 ? 'paid' : 'grace'
+  if (!s) return occupied.value.has(z.id) ? 'occupied' : 'free'
+  if (s.state === 'grace') return 'grace'
+  return s.amount_kzt > 0 ? 'paid' : 'occupied'
 }
 function value(z: Zone): string {
   const s = bySpace.value.get(z.id)
@@ -43,7 +48,8 @@ function size(z: Zone): number {
 function label(z: Zone): string {
   const tag = String(z.params.tag ?? 'regular')
   const st = state(z)
-  return [`${t('pk.space')} ${z.label}`, tag !== 'regular' ? t(`enum.tag.${tag}`) : '', st === 'free' ? t('pk.lg_free') : value(z)].filter(Boolean).join(', ')
+  const labels: Record<string, string> = { free: 'dashboard.available', occupied: 'dashboard.occupied', grace: 'parking_ui.in_grace', paid: 'parking_ui.billable' }
+  return [`${t('pk.space')} ${z.label}`, tag !== 'regular' ? t(`enum.tag.${tag}`) : '', t(labels[st]), value(z)].filter(Boolean).join(', ')
 }
 </script>
 
@@ -80,24 +86,26 @@ function label(z: Zone): string {
   width: 100%;
   height: auto;
   max-height: 360px;
-  background: var(--frame-bg);
+  background: var(--ground);
   border-radius: var(--r-m);
 }
 .bay polygon {
-  fill: rgb(var(--on-frame-rgb) / 0.03);
-  stroke: rgb(var(--on-frame-rgb) / 0.35);
+  fill: var(--ok-soft);
+  stroke: var(--available-color);
   stroke-width: 2;
-  stroke-dasharray: 8 6;
 }
 .bay.s-grace polygon {
-  fill: rgb(var(--frame-ok-rgb) / 0.3);
-  stroke: var(--frame-ok);
-  stroke-dasharray: none;
+  fill: var(--warn-soft);
+  stroke: var(--warning-color);
 }
 .bay.s-paid polygon {
-  fill: rgb(var(--frame-paid-rgb) / 0.32);
-  stroke: var(--frame-paid);
-  stroke-dasharray: none;
+  fill: var(--due-soft);
+  stroke: var(--occupied-color);
+}
+.bay.s-occupied polygon {
+  fill: var(--due-soft);
+  stroke: var(--occupied-color);
+  stroke-dasharray: 6 4;
 }
 .bay {
   cursor: pointer;
@@ -105,7 +113,7 @@ function label(z: Zone): string {
 .bay:hover polygon,
 .bay:focus-visible polygon,
 .bay.sel polygon {
-  stroke: var(--frame-accent);
+  stroke: var(--accent-line);
   stroke-width: 4;
   stroke-dasharray: none;
 }
@@ -114,15 +122,11 @@ function label(z: Zone): string {
 }
 text {
   font-family: var(--font-ui);
-  fill: var(--on-frame);
+  fill: var(--ink);
   pointer-events: none;
 }
 .lbl {
   font-weight: 700;
-}
-.s-free .lbl {
-  opacity: 0.6;
-  font-weight: 600;
 }
 .tg {
   font-weight: 400;

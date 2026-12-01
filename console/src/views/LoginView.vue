@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { ApiError, api } from '../api'
 import { useSession } from '../stores/session'
-import LangPicker from '../components/LangPicker.vue'
+import AuthLayout from '../components/AuthLayout.vue'
 
 const s = useSession()
 const router = useRouter()
@@ -36,11 +36,8 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <div class="auth">
-    <form class="box" novalidate @submit.prevent="submit">
-      <div class="head">
-        <LangPicker />
-      </div>
+  <AuthLayout>
+    <form class="box surface-card" novalidate @submit.prevent="submit">
       <div>
         <p class="kicker">{{ t('login.place') }}</p>
         <h1>{{ t('login.title') }}</h1>
@@ -59,35 +56,19 @@ async function submit(): Promise<void> {
       </button>
       <p v-if="api.mocked" class="hint">{{ t('login.mock_hint') }}</p>
     </form>
-  </div>
+  </AuthLayout>
 </template>
 
 <style scoped>
-.auth {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px 16px;
-  background: var(--ground);
-}
 .box {
-  width: min(380px, 100%);
+  width: min(460px, 100%);
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 28px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-l);
-  background: var(--surface);
-  box-shadow: var(--shadow-pop);
-}
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin: -8px -8px -4px 0;
+  gap: 20px;
+  padding: clamp(20px, 3vw, 36px);
 }
 .kicker {
+  margin-bottom: 5px;
   font-size: var(--fs-s);
   color: var(--muted);
   font-weight: 600;
@@ -96,10 +77,5 @@ async function submit(): Promise<void> {
   min-height: 42px;
   font-size: var(--fs-m);
   margin-top: 4px;
-}
-@media (max-width: 480px) {
-  .box {
-    padding: 20px;
-  }
 }
 </style>

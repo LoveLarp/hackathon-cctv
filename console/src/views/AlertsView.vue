@@ -116,7 +116,7 @@ function toggleIn(list: number[], id: number): number[] {
 
 <template>
   <div class="page">
-    <div class="page-head"><h1>{{ t('alerts.title') }}</h1></div>
+    <header class="page-head"><div><h1>{{ t('alerts.title') }}</h1><p class="page-subtitle">{{ t('workspace.alerts') }}</p></div></header>
 
     <section class="section first">
       <div class="sec-row">

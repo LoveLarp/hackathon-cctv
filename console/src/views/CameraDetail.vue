@@ -8,6 +8,7 @@ import { useAsync } from '../lib/useAsync'
 import { formatTime } from '../lib/format'
 import { useWords } from '../lib/words'
 import LiveFrame from '../components/LiveFrame.vue'
+import FullscreenButton from '../components/FullscreenButton.vue'
 import SpaceTable from '../components/SpaceTable.vue'
 import SpacePanel from '../components/SpacePanel.vue'
 import StateBlock from '../components/StateBlock.vue'
@@ -27,6 +28,7 @@ const receipt = ref<number | null>(null)
 const space = ref<number | null>(null)
 const hover = ref<number | null>(null)
 const showZones = ref(true)
+const frameStage = ref<HTMLElement>()
 const recent = useAsync(() => api.history({ camera_id: cid.value, limit: 12 }))
 watch(cid, () => {
   space.value = null
@@ -57,7 +59,7 @@ function zoneName(label: string): string {
       <template v-if="cam">
         <div class="page-head">
           <div class="title">
-            <RouterLink to="/" class="small muted back"><Icon name="left" :size="14" />{{ t('nav.wall') }}</RouterLink>
+            <RouterLink to="/live" class="text-link back"><Icon name="left" :size="14" />{{ t('nav.wall') }}</RouterLink>
             <h1>{{ cam.name }}</h1>
             <p class="small muted">
               {{ cam.location }}
@@ -65,19 +67,22 @@ function zoneName(label: string): string {
             </p>
           </div>
           <label class="check small"><input v-model="showZones" type="checkbox" />{{ t('cameras.show_zones') }}</label>
+          <FullscreenButton :target="frameStage" />
           <RouterLink :to="`/cameras/${cam.id}/geometry`" class="btn btn-s"><Icon name="polygon" :size="14" />{{ t('cameras.draw') }}</RouterLink>
           <RouterLink v-if="s.isAdmin" :to="`/cameras/${cam.id}/edit`" class="btn btn-s btn-quiet"><Icon name="edit" :size="14" />{{ t('common.edit') }}</RouterLink>
         </div>
 
         <div class="cols">
           <div class="left">
-            <LiveFrame
-              :camera="cam"
-              :zones="showZones ? zones : []"
-              :tracks="live.camTracks(cam.id)"
-              :sessions="live.camSessions(cam.id)"
-            />
-            <p v-if="cam.health.error" class="err-text">{{ cam.health.error }}</p>
+            <div ref="frameStage" class="fullscreen-stage">
+              <LiveFrame
+                :camera="cam"
+                :zones="showZones ? zones : []"
+                :tracks="live.camTracks(cam.id)"
+                :sessions="live.camSessions(cam.id)"
+              />
+            </div>
+            <p class="small muted source-note">{{ t(cam.source_type === 'file' ? 'wall.recorded' : 'shell.live') }}</p>
 
             <section v-if="hasPk" class="section">
               <SpaceTable :camera-id="cam.id" :selected="space" @select="space = $event" />
@@ -154,6 +159,7 @@ function zoneName(label: string): string {
 </template>
 
 <style scoped>
+.source-note { margin-top: 8px; }
 .title {
   margin-right: auto;
 }

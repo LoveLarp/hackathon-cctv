@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { onMounted, ref, useId } from 'vue'
 import { useI18n } from 'vue-i18n'
 import Icon from './Icon.vue'
 
@@ -7,6 +7,7 @@ import Icon from './Icon.vue'
 defineProps<{ title: string }>()
 const emit = defineEmits<{ close: [] }>()
 const dlg = ref<HTMLDialogElement | null>(null)
+const heading = useId()
 const { t } = useI18n()
 onMounted(() => dlg.value?.showModal())
 function onClick(e: MouseEvent): void {
@@ -15,10 +16,10 @@ function onClick(e: MouseEvent): void {
 </script>
 
 <template>
-  <dialog ref="dlg" class="sheet" @close="emit('close')" @click="onClick">
+  <dialog ref="dlg" class="sheet" :aria-labelledby="heading" @close="emit('close')" @click="onClick">
     <div class="inner">
       <header class="sheet-head">
-        <h2>{{ title }}</h2>
+        <h2 :id="heading">{{ title }}</h2>
         <button class="btn btn-quiet btn-icon" type="button" :aria-label="t('common.close')" @click="emit('close')">
           <Icon name="x" />
         </button>
@@ -36,12 +37,13 @@ function onClick(e: MouseEvent): void {
 <style scoped>
 .sheet {
   margin: 0 0 0 auto;
-  height: 100vh;
-  max-height: 100vh;
+  height: 100dvh;
+  max-height: 100dvh;
   width: min(460px, 100vw);
   padding: 0;
   border: 0;
   border-left: 1px solid var(--line-strong);
+  border-radius: var(--r-l) 0 0 var(--r-l);
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-pop);
@@ -50,7 +52,7 @@ function onClick(e: MouseEvent): void {
   background: var(--scrim);
 }
 .sheet[open] {
-  animation: slide 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  animation: slide var(--motion-pop);
 }
 @keyframes slide {
   from {
@@ -68,19 +70,19 @@ function onClick(e: MouseEvent): void {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 16px 20px;
   border-bottom: 1px solid var(--line);
 }
 .body {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: 20px;
 }
 .foot {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 16px 20px;
   border-top: 1px solid var(--line);
 }
 </style>

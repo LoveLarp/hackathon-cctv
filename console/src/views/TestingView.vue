@@ -229,13 +229,12 @@ function reset(): void {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('testing.title') }}</h1>
+      <div class="spacer"><h1>{{ t('nav.testing') }}</h1><p class="page-subtitle">{{ t('testing.intro') }}</p></div>
       <button v-if="stage !== 'upload'" class="btn" type="button" @click="reset">{{ t('testing.new') }}</button>
     </div>
     <p class="crumbs small muted">{{ t('testing.step', { i: STAGES.indexOf(stage) + 1, n: STAGES.length }) }} — <b>{{ t(`testing.s_${stage}`) }}</b></p>
 
     <section v-if="stage === 'upload'" class="pane">
-      <p class="muted">{{ t('testing.intro') }}</p>
       <label class="drop" :class="{ over: dragOver, has: file }" @dragover.prevent="dragOver = true" @dragleave="dragOver = false" @drop.prevent="dragOver = false; pick($event.dataTransfer?.files[0])">
         <Icon name="upload" :size="28" />
         <b v-if="file">{{ file.name }}</b>
@@ -246,7 +245,6 @@ function reset(): void {
       <div class="opts">
         <div class="field">
           <span>{{ t('cameras.modules') }}</span>
-          <label class="check"><input v-model="modules" type="checkbox" value="yellow_line" />{{ t('module.yellow_line') }}</label>
           <label class="check"><input v-model="modules" type="checkbox" value="parking" />{{ t('module.parking') }}</label>
         </div>
         <label class="field speed">

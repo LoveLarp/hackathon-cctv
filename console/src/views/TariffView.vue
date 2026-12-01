@@ -54,14 +54,14 @@ const examples = computed(() => {
 <template>
   <div class="page">
     <div class="page-head">
-      <h1>{{ t('module.parking') }}</h1>
+      <div class="spacer"><h1>{{ t('nav.tariff') }}</h1><p class="page-subtitle">{{ t('workspace.tariff') }}</p></div>
       <span v-if="dirty" class="chip warn">{{ t('geom.unsaved') }}</span>
       <button class="btn btn-primary" type="button" :disabled="!dirty || saving || !s.isAdmin" @click="save">{{ saving ? t('common.saving') : t('common.save') }}</button>
     </div>
     <ParkingTabs />
     <StateBlock :loading="q.loading.value && !q.data.value" :error="q.error.value" @retry="q.run()">
       <div v-if="form" class="cols">
-        <form class="tariff" @submit.prevent="save">
+        <form class="tariff surface-card" @submit.prevent="save">
           <fieldset>
             <legend>{{ t('tariff.grace_title') }}</legend>
             <div class="grid-form">
@@ -109,10 +109,10 @@ const examples = computed(() => {
           <p class="small muted">{{ t('tariff.unpaid_fine', { kzt: formatKzt(settings.data.value?.mrp_kzt ?? 4325) }) }}</p>
         </form>
 
-        <section class="examples">
+        <section class="examples surface-card">
           <h2>{{ t('tariff.examples') }}</h2>
           <p class="small muted">{{ t('tariff.examples_hint') }}</p>
-          <table class="table num">
+          <div class="table-wrap"><table class="table num">
             <thead>
               <tr><th>{{ t('pk.entry') }}</th><th>{{ t('pk.duration') }}</th><th class="r">{{ t('tariff.regular') }}</th><th class="r">{{ en('category', 'resident') }}</th></tr>
             </thead>
@@ -124,7 +124,7 @@ const examples = computed(() => {
                 <td class="r">{{ formatKzt(ex.resident) }}</td>
               </tr>
             </tbody>
-          </table>
+          </table></div>
         </section>
       </div>
     </StateBlock>
@@ -156,15 +156,10 @@ legend {
   font-size: var(--fs-l);
   padding: 0 0 8px;
 }
-.examples {
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-m);
-  background: var(--surface);
-}
 .examples h2 {
   margin-bottom: 4px;
 }
+.examples .table-wrap { margin-top: 12px; }
 .examples .table {
   margin-top: 10px;
 }

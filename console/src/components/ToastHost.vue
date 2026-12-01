@@ -34,6 +34,7 @@ const toast = useToast()
   background: var(--surface);
   box-shadow: var(--shadow-pop);
   font-size: var(--fs-m);
+  line-height: var(--lh-meta);
   animation: rise var(--motion-pop);
   overflow-wrap: anywhere;
 }

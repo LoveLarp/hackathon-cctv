@@ -126,13 +126,13 @@ text {
   pointer-events: none;
 }
 .lbl {
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
 }
 .tg {
-  font-weight: 400;
+  font-weight: var(--weight-regular);
 }
 .amt {
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
 </style>

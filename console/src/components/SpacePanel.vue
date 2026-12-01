@@ -61,7 +61,7 @@ const earlier = computed(() => (prev.data.value ?? []).filter((s) => s.exit_ts &
       <CarPhoto :snapshot-id="cur.space_snapshot_id ?? cur.entry_snapshot_id" class="photo" />
       <dl class="stats num">
         <div><dt>{{ t('common.vehicle') }}</dt><dd>{{ describe(cur) }}</dd></div>
-        <div><dt>{{ t('pk.since') }}</dt><dd>{{ formatDateTime(cur.entry_ts) }}</dd></div>
+        <div><dt>{{ t('pk.since') }}</dt><dd class="mono">{{ formatDateTime(cur.entry_ts) }}</dd></div>
         <div><dt>{{ t('pk.duration') }}</dt><dd>{{ duration(cur.duration_s) }}</dd></div>
         <div v-if="cur.state === 'grace'"><dt>{{ t('pk.grace_left') }}</dt><dd>{{ about(graceMin * 60 - cur.duration_s) }}</dd></div>
         <div>
@@ -87,7 +87,7 @@ const earlier = computed(() => (prev.data.value ?? []).filter((s) => s.exit_ts &
       <li v-for="s in earlier" :key="s.id">
         <button type="button" class="row" @click="emit('receipt', s.id)">
           <CarPhoto :snapshot-id="s.space_snapshot_id ?? s.entry_snapshot_id" class="thumb" />
-          <span class="when small num">{{ formatTime(s.entry_ts) }}–{{ s.exit_ts ? formatTime(s.exit_ts) : '' }}<br /><span class="muted">{{ duration(s.duration_s) }}</span></span>
+          <span class="when small num"><span class="mono">{{ formatTime(s.entry_ts) }}–{{ s.exit_ts ? formatTime(s.exit_ts) : '' }}</span><br /><span class="muted">{{ duration(s.duration_s) }}</span></span>
           <span class="small ell">{{ describe(s) }}</span>
           <b class="amt num small">{{ formatKzt(s.amount_kzt) }}</b>
         </button>
@@ -133,14 +133,14 @@ dd {
 }
 .total {
   font-size: var(--fs-m);
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
 }
 .total dt {
   color: var(--ink);
 }
 .sub {
   margin: 16px 0 6px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .earlier {
   list-style: none;
@@ -169,7 +169,7 @@ dd {
   width: 56px;
 }
 .when {
-  line-height: 1.3;
+  line-height: var(--lh-control);
 }
 .ell {
   overflow: hidden;

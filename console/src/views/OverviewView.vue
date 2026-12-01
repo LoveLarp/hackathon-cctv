@@ -123,7 +123,7 @@ const occupancyRate = computed(() => totals.value.total ? Math.round(totals.valu
               <span class="activity-icon"><Icon :name="event.module === 'parking' ? 'parking' : 'camera'" :size="16" /></span>
               <div class="activity-copy">
                 <RouterLink :to="{ path: '/history', query: { camera_id: event.camera_id, day: isoDay(event.ts), snapshot: event.id } }" class="feed-name">{{ en('reason', event.reason) }}</RouterLink>
-                <p class="muted small">{{ live.byId.get(event.camera_id)?.name ?? `#${event.camera_id}` }}</p>
+                <p class="muted small" :class="{ mono: !live.byId.has(event.camera_id) }">{{ live.byId.get(event.camera_id)?.name ?? `#${event.camera_id}` }}</p>
               </div>
               <time class="muted small num" :datetime="new Date(event.ts * 1000).toISOString()">{{ formatTime(event.ts) }}</time>
             </li>
@@ -164,7 +164,7 @@ const occupancyRate = computed(() => totals.value.total ? Math.round(totals.valu
   color: white;
 }
 .welcome-copy { position: relative; z-index: 1; width: min(64ch, 69%); }
-.welcome h1 { font-size: clamp(30px, 3.5vw, 47px); font-weight: 730; letter-spacing: -.045em; }
+.welcome h1 { font-size: var(--fs-display); text-wrap: balance; }
 .welcome p { max-width: 58ch; margin-top: 9px; color: var(--on-brand); }
 .welcome-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 21px; }
 .hero-primary { background: var(--brand-mint); border-color: var(--brand-mint); color: var(--brand); }
@@ -218,7 +218,7 @@ const occupancyRate = computed(() => totals.value.total ? Math.round(totals.valu
 .preview-paused { display: grid; place-content: center; justify-items: center; gap: 8px; background: var(--frame-bg); color: var(--on-frame); }
 .preview-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 12px; }
 .preview-foot > div { flex: 1; min-width: min(120px, 100%); }
-.feed-name { font-weight: 680; text-decoration: none; overflow-wrap: anywhere; }
+.feed-name { font-weight: var(--weight-semibold); text-decoration: none; overflow-wrap: anywhere; }
 .feed-name:hover { text-decoration: underline; }
 .activity-list, .system-list { margin: 0; padding: 0; list-style: none; }
 .activity-list li, .system-list div { display: flex; align-items: center; gap: 10px; padding: 8px 0; }
@@ -228,7 +228,7 @@ const occupancyRate = computed(() => totals.value.total ? Math.round(totals.valu
 .activity-copy p { overflow-wrap: anywhere; }
 .system-list div { justify-content: space-between; min-height: 45px; }
 .system-list dt { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
-.system-list dd { margin: 0; font-weight: 680; }
+.system-list dd { margin: 0; font-weight: var(--weight-semibold); }
 .issue-count { color: var(--warn); }
 @media (max-width: 1100px) {
   .welcome-copy { width: 78%; }
@@ -236,7 +236,6 @@ const occupancyRate = computed(() => totals.value.total ? Math.round(totals.valu
 @media (min-width: 961px) and (max-height: 820px) {
   .dashboard { gap: 16px; padding-top: 24px; }
   .welcome { min-height: 190px; padding-block: 24px; }
-  .welcome h1 { font-size: clamp(32px, 3.3vw, 42px); }
   .dashboard-grid { gap: 16px; }
   .occupancy-card :deep(.occupancy-chart) { flex: 0; }
   .occupancy-card :deep(.ring) { width: 148px; padding: 11px; }

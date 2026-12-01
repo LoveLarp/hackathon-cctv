@@ -85,15 +85,39 @@
   --motion: 180ms ease;
   --motion-pop: 200ms cubic-bezier(.2, .7, .3, 1);
 
-  --font-ui: Inter, 'Segoe UI', system-ui, -apple-system, 'Noto Sans', 'DejaVu Sans', sans-serif;
-  --font-plate: 'DIN 1451 Mittelschrift', 'Roboto Mono', 'JetBrains Mono', ui-monospace, 'DejaVu Sans Mono', monospace;
-  --font-mono: ui-monospace, 'JetBrains Mono', 'DejaVu Sans Mono', monospace;
-  --fs-xs: 12px;
-  --fs-s: 13px;
-  --fs-m: 15px;
-  --fs-l: 19px;
-  --fs-xl: clamp(29px, 3vw, 40px);
-  --lh: 1.5;
+  /* Bundled Inter supplies Kazakh glyphs and the tenge sign missing in Manrope and JetBrains Mono. */
+  --font-ui: 'Inter', 'Segoe UI', 'Noto Sans', system-ui, sans-serif;
+  --font-heading: 'Manrope', var(--font-ui);
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'DejaVu Sans Mono', Consolas, 'Inter', ui-monospace, monospace;
+
+  --fs-2xs: 0.6875rem;
+  --fs-xs: 0.75rem;
+  --fs-s: 0.8125rem;
+  --fs-nav: 0.875rem;
+  --fs-m: 0.9375rem;
+  --fs-heading-s: 1rem;
+  --fs-l: clamp(1.0625rem, 1rem + 0.25vw, 1.1875rem);
+  --fs-xl: clamp(1.625rem, 1.35rem + 1.15vw, 2.25rem);
+  --fs-display: clamp(1.875rem, 1.45rem + 1.5vw, 2.625rem);
+  --fs-stat: clamp(1.375rem, 1.15rem + 0.95vw, 2rem);
+  --fs-brand: 1.0625rem;
+  --fs-overlay: 10px;
+  --fs-overlay-lg: 11px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-heading: 650;
+  --weight-bold: 700;
+  --lh-copy: 1.55;
+  --lh-heading: 1.22;
+  --lh-tight: 1.15;
+  --lh-control: 1.3;
+  --lh-meta: 1.4;
+  --lh-overlay: 1.45;
+  --tracking-heading: -0.022em;
+  --tracking-stat: -0.03em;
+  --tracking-label: 0.06em;
 
   --shadow-card: 0 1px 2px rgb(35 61 77 / 0.04);
   --shadow-pop: 0 16px 40px -18px rgb(35 61 77 / 0.36), 0 2px 6px rgb(35 61 77 / 0.05);

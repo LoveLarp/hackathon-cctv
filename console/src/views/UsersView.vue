@@ -164,8 +164,8 @@ async function removeKey(id: number): Promise<void> {
               <tr v-for="k in keys.data.value ?? []" :key="k.id">
                 <td>{{ k.name }}</td>
                 <td>{{ k.scope === 'read' ? t('users.scope_read') : t('users.scope_ingest') }}</td>
-                <td class="num small">{{ formatDateTime(k.created_ts) }}</td>
-                <td class="num small">{{ k.last_used_ts ? formatDateTime(k.last_used_ts) : '—' }}</td>
+                <td class="mono small">{{ formatDateTime(k.created_ts) }}</td>
+                <td class="mono small">{{ k.last_used_ts ? formatDateTime(k.last_used_ts) : '—' }}</td>
                 <td class="acts"><button class="btn btn-s btn-quiet btn-danger" type="button" @click="removeKey(k.id)">{{ t('users.revoke') }}</button></td>
               </tr>
             </tbody>

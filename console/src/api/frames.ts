@@ -204,7 +204,7 @@ export function paintVehicle(g: CanvasRenderingContext2D, bbox: TrackDTO['bbox']
 
 function paintOsd(g: CanvasRenderingContext2D, cameraId: number, now: number): void {
   const label = `${formatDate(now)} ${formatTime(now, true)}   CAM ${String(cameraId).padStart(2, '0')}`
-  g.font = '600 22px ui-monospace, "DejaVu Sans Mono", monospace'
+  g.font = '600 22px "JetBrains Mono", ui-monospace, "DejaVu Sans Mono", monospace'
   g.fillStyle = 'hsla(0 0% 0% / 0.5)'
   g.fillRect(18, 16, g.measureText(label).width + 20, 34)
   g.fillStyle = 'hsl(0 0% 96%)'

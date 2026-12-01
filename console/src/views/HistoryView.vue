@@ -131,7 +131,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
     <section class="timeline surface-card" :aria-label="t('history.timeline')">
       <h2>{{ t('history.timeline') }}</h2>
       <div class="tl-head small">
-        <span class="muted">{{ formatDate(from) }}</span>
+        <span class="muted mono">{{ formatDate(from) }}</span>
         <span class="muted">{{ t('history.scrub_hint') }}</span>
       </div>
       <div
@@ -159,10 +159,10 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
           :style="{ height: `${b.count ? 12 + (b.count / maxCount) * 88 : 0}%` }"
         />
         <span v-if="cursorPct !== null" class="cursor" :style="{ left: `${cursorPct}%` }">
-          <span class="ctime num">{{ current ? formatTime(current.ts) : '' }}</span>
+          <span class="ctime mono">{{ current ? formatTime(current.ts) : '' }}</span>
         </span>
       </div>
-      <div class="tl-axis small num muted">
+      <div class="tl-axis small mono muted">
         <span v-for="h in [0, 3, 6, 9, 12, 15, 18, 21, 24]" :key="h" :style="{ left: `${(h / 24) * 100}%` }">{{ String(h).padStart(2, '0') }}:00</span>
       </div>
       <p v-if="tl.error.value" class="err-text small">{{ tl.error.value }}</p>
@@ -182,17 +182,17 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
           <img :src="api.photoUrl(current.id, 'frame')" alt="" />
         </figure>
         <aside class="meta surface-card">
-          <p class="when num"><b>{{ formatTime(current.ts, true) }}</b> <span class="muted">{{ formatDate(current.ts) }}</span></p>
+          <p class="when mono"><b>{{ formatTime(current.ts, true) }}</b> <span class="small muted">{{ formatDate(current.ts) }}</span></p>
           <p class="chip plain">{{ en('reason', current.reason) }}</p>
           <div class="crops">
             <img :src="api.photoUrl(current.id, 'car')" alt="" class="car" />
           </div>
           <p class="desc">{{ describe(current) }}</p>
           <dl class="small">
-            <div><dt>{{ t('common.camera') }}</dt><dd>{{ live.byId.get(current.camera_id)?.name ?? current.camera_id }}</dd></div>
+            <div><dt>{{ t('common.camera') }}</dt><dd :class="{ mono: !live.byId.has(current.camera_id) }">{{ live.byId.get(current.camera_id)?.name ?? current.camera_id }}</dd></div>
             <div><dt>{{ t('history.zone') }}</dt><dd>{{ live.zoneById(current.zone_id)?.label ?? '—' }}</dd></div>
             <div><dt>{{ t('history.module') }}</dt><dd>{{ current.module === 'core' ? '—' : t(`module.${current.module}`) }}</dd></div>
-            <div><dt>{{ t('history.track') }}</dt><dd class="num">{{ current.track_id ?? '—' }}</dd></div>
+            <div><dt>{{ t('history.track') }}</dt><dd class="mono">{{ current.track_id ?? '—' }}</dd></div>
           </dl>
           <div class="actions">
             <button class="btn btn-s" type="button" @click="step(-1)">{{ t('common.prev') }}</button>
@@ -210,7 +210,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
           @click="scrub = x.ts"
         >
           <img :src="api.photoUrl(x.id, 'frame')" alt="" loading="lazy" />
-          <span class="small num">{{ formatTime(x.ts) }}</span>
+          <span class="small mono">{{ formatTime(x.ts) }}</span>
         </button>
       </div>
       <p class="small muted">
@@ -275,7 +275,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
   background: var(--accent);
   color: var(--accent-ink);
   font-size: var(--fs-xs);
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
 }
 .tl-axis {
   position: relative;
@@ -316,7 +316,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
   align-items: flex-start;
 }
 .when b {
-  font-size: var(--fs-xl);
+  font-size: var(--fs-l);
 }
 .crops {
   display: flex;
@@ -329,7 +329,7 @@ const reasons = ['zone_enter', 'zone_exit', 'violation_start', 'violation', 'spa
 }
 .desc {
   font-size: var(--fs-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 dl {
   margin: 0;

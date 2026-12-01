@@ -31,6 +31,6 @@ const { t } = useI18n()
 .lang button {
   min-width: 42px;
   white-space: nowrap;
-  letter-spacing: 0.03em;
+  letter-spacing: var(--tracking-label);
 }
 </style>

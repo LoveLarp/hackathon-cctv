@@ -11,7 +11,7 @@ const rate = computed(() => props.total ? Math.round(props.occupied / props.tota
   <div class="occupancy-chart" :class="{ compact }">
     <div class="ring" :class="{ empty: rate === null }" :style="{ '--fill': `${total ? occupied / total * 100 : 0}%` }">
       <div class="ring-label">
-        <b class="num">{{ rate === null ? '—' : t('dashboard.percent', { n: rate }) }}</b>
+        <b class="type-stat">{{ rate === null ? '—' : t('dashboard.percent', { n: rate }) }}</b>
         <span>{{ t('dashboard.occupancy') }}</span>
       </div>
     </div>
@@ -37,20 +37,18 @@ const rate = computed(() => props.total ? Math.round(props.occupied / props.tota
 }
 .ring.empty { background: var(--sunken); }
 .ring-label { display: grid; align-content: center; justify-items: center; border-radius: 50%; background: var(--surface); text-align: center; }
-.ring-label b { font-size: clamp(27px, 3vw, 38px); line-height: 1.1; letter-spacing: -.045em; }
-.ring-label span { color: var(--muted); font-size: var(--fs-xs); }
+.ring-label span { color: var(--muted); font-size: var(--fs-xs); line-height: var(--lh-meta); }
 .balance { margin: 0; min-width: 0; }
 .balance div, .balance dt { display: flex; align-items: center; gap: 8px; }
 .balance div { justify-content: space-between; padding: 9px 0; }
 .balance div + div { border-top: 1px solid var(--line); }
 .balance dt { color: var(--muted); font-size: var(--fs-s); }
-.balance dd { margin: 0; font-weight: 730; }
+.balance dd { margin: 0; font-weight: var(--weight-semibold); }
 .swatch { width: 9px; height: 9px; flex: none; border-radius: 3px; }
 .available { background: var(--available-color); }
 .occupied { background: var(--occupied-color); }
 .compact { grid-template-columns: 1fr; gap: 12px; }
 .compact .ring { width: 132px; padding: 11px; }
-.compact .ring-label b { font-size: 29px; }
 @media (max-width: 430px) {
   .occupancy-chart { grid-template-columns: 1fr; gap: 12px; }
   .ring { width: 140px; padding: 11px; }

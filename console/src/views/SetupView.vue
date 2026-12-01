@@ -109,7 +109,7 @@ async function submit(): Promise<void> {
   margin-bottom: 5px;
   font-size: var(--fs-s);
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .group {
   display: flex;
@@ -122,7 +122,6 @@ async function submit(): Promise<void> {
 }
 legend {
   padding: 0 0 6px;
-  font-weight: 650;
 }
 .two {
   display: grid;

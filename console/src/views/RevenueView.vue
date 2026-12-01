@@ -63,8 +63,9 @@ const kztAxis = (v: number) => (v >= 1000 ? `${groupDigits(v / 1000)} ${t('reven
         <MetricCard :label="t('revenue.amount')" :value="formatKzt(total)" icon="signal" :detail="t('revenue.days', { n: days })" />
         <MetricCard :label="t('nav.sessions')" :value="groupDigits(sessions)" icon="receipt" />
         <MetricCard :label="t('revenue.daily_average')" :value="formatKzt(avg)" icon="calendar" />
-        <MetricCard :label="t('revenue.top_day')" :value="best ? formatKzt(best.amount_kzt) : null" icon="system"
-          :detail="best ? formatDate(best.ts + 3600) : undefined" />
+        <MetricCard :label="t('revenue.top_day')" :value="best ? formatKzt(best.amount_kzt) : null" icon="system">
+          <template v-if="best" #detail><span class="mono">{{ formatDate(best.ts + 3600) }}</span></template>
+        </MetricCard>
       </section>
       <template v-if="view === 'chart'">
         <section class="block surface-card">
@@ -83,7 +84,7 @@ const kztAxis = (v: number) => (v >= 1000 ? `${groupDigits(v / 1000)} ${t('reven
           <thead><tr><th>{{ t('common.day') }}</th><th class="r">{{ t('revenue.amount') }}</th><th class="r">{{ t('nav.sessions') }}</th></tr></thead>
           <tbody>
             <tr v-for="p in [...pts].reverse()" :key="p.ts">
-              <td>{{ formatDate(p.ts + 3600) }}</td>
+              <td class="mono">{{ formatDate(p.ts + 3600) }}</td>
               <td class="r">{{ formatKzt(p.amount_kzt) }}</td>
               <td class="r">{{ p.sessions }}</td>
             </tr>

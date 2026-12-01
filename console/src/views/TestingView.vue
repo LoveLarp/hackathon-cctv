@@ -308,7 +308,7 @@ function reset(): void {
         <ol ref="list" class="elist" @wheel.passive="onListScroll" @touchmove.passive="onListScroll" @pointerdown="onListScroll">
           <li v-for="(e, i) in events" :key="i">
             <button type="button" class="erow" :class="[{ on: i === activeIndex, past: i < activeIndex }, eventTone(e)]" @click="seek(e.video_t)">
-              <span class="vt num">{{ at(e.video_t) }}</span>
+              <span class="vt mono">{{ at(e.video_t) }}</span>
               <span class="emain">
                 <span class="etype">{{ en('event', e.type) }}</span>
                 <span class="small muted">{{ zoneLabel(e.zone_id) }}<template v-if="e.data.amount_kzt !== undefined"> · {{ formatKzt(Number(e.data.amount_kzt)) }}</template></span>
@@ -443,7 +443,7 @@ video {
   opacity: 1;
 }
 .vt {
-  font-weight: 700;
+  font-weight: var(--weight-semibold);
   color: var(--muted);
 }
 .emain {
@@ -452,7 +452,7 @@ video {
   min-width: 0;
 }
 .etype {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .erow.due .etype {
   color: var(--due);

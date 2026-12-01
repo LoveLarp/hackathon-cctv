@@ -97,7 +97,7 @@ async function remove(id: number): Promise<void> {
               <td>
                 <CameraStatus :camera="c" />
               </td>
-              <td class="r num" :data-label="t('health.fps')">{{ c.health.state === 'online' ? c.health.fps.toFixed(1) : '—' }}</td>
+              <td class="r mono" :data-label="t('health.fps')">{{ c.health.state === 'online' ? c.health.fps.toFixed(1) : '—' }}</td>
               <td class="acts">
                 <template v-if="confirmDelete === c.id">
                   <span class="small">{{ t('cameras.delete_q') }}</span>
@@ -123,7 +123,7 @@ async function remove(id: number): Promise<void> {
 
 <style scoped>
 .cname {
-  font-weight: 650;
+  font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 .mod {
@@ -160,7 +160,7 @@ async function remove(id: number): Promise<void> {
   .table tbody td { display: block; padding: 0; border: 0; text-align: left; overflow-wrap: anywhere; }
   .table tbody tr:hover td { background: transparent; }
   td:nth-child(5) { grid-area: 1 / 2; justify-self: end; }
-  td[data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-size: var(--fs-xs); }
+  td[data-label]::before { display: block; content: attr(data-label); color: var(--muted); font-family: var(--font-ui); font-size: var(--fs-xs); }
   .table td.acts { display: flex; flex-wrap: wrap; grid-column: 1 / -1; gap: 6px; margin-top: 2px; padding-top: 8px; border-top: 1px solid var(--line); white-space: normal; }
   .acts > * + * { margin-left: 0; }
 }

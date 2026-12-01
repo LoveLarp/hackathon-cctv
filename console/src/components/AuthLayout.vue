@@ -10,13 +10,13 @@ const { t } = useI18n()
 <template>
   <main class="auth-layout">
     <div class="auth-brand">
-      <div class="auth-brand-name"><BrandMark /><div><strong>Smart City AI</strong><span>{{ t('shell.product') }}</span></div></div>
+      <div class="auth-brand-name"><BrandMark /><div><strong class="type-brand">Smart City AI</strong><span>{{ t('shell.product') }}</span></div></div>
       <p>{{ t('dashboard.intro') }}</p>
       <div class="auth-art" aria-hidden="true"><Icon name="city" :size="124" /></div>
     </div>
     <div class="auth-content">
       <header class="auth-controls">
-        <div class="auth-brand-name mobile"><BrandMark /><strong>Smart City AI</strong></div>
+        <div class="auth-brand-name mobile"><BrandMark /><strong class="type-brand">Smart City AI</strong></div>
         <LangPicker />
       </header>
       <slot />
@@ -39,9 +39,9 @@ const { t } = useI18n()
   color: var(--on-brand);
 }
 .auth-brand-name { display: flex; align-items: center; gap: 12px; }
-.auth-brand-name strong { display: block; font-size: 21px; line-height: 1.15; letter-spacing: -.03em; }
+.auth-brand-name strong { display: block; }
 .auth-brand-name span { font-size: var(--fs-s); color: var(--sidebar-muted); }
-.auth-brand p { max-width: 32ch; margin-top: 28px; color: var(--on-brand); font-size: clamp(19px, 2vw, 29px); font-weight: 620; }
+.auth-brand p { max-width: 34ch; margin-top: 24px; color: var(--on-brand); font-size: var(--fs-l); }
 .auth-art {
   display: grid;
   flex: 1;

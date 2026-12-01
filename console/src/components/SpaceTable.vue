@@ -62,7 +62,7 @@ function tone(r: { s?: { state: string; amount_kzt: number } }): string {
           <td><b>{{ r.zone.label }}</b></td>
           <td><span class="dot" :class="`d-${tone(r)}`" />{{ r.s ? t('pk.occupied') : t('pk.lg_free') }}</td>
           <template v-if="r.s">
-            <td>{{ formatTime(r.s.entry_ts) }}</td>
+            <td class="mono">{{ formatTime(r.s.entry_ts) }}</td>
             <td class="r">{{ duration(r.s.duration_s) }}</td>
             <td class="r">
               <span v-if="r.s.state === 'grace'" class="muted">{{ t('enum.session.grace') }}</span>

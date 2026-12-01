@@ -31,7 +31,7 @@ const { t } = useI18n()
   <div v-else-if="error" class="sb-msg sb-error" role="alert">
     <span class="sb-icon" aria-hidden="true"><Icon name="alerts" :size="20" /></span>
     <div class="sb-body">
-      <p class="sb-title">{{ t('state.error_title') }}</p>
+      <p class="type-section">{{ t('state.error_title') }}</p>
       <p class="sb-text">{{ error === 'network' ? t('state.network') : error }}</p>
       <div class="sb-actions">
         <button class="btn btn-s" type="button" @click="emit('retry')">
@@ -43,7 +43,7 @@ const { t } = useI18n()
   <div v-else-if="empty" class="sb-msg sb-empty">
     <span class="sb-icon" aria-hidden="true"><Icon :name="icon" :size="20" /></span>
     <div class="sb-body">
-      <p class="sb-title">{{ emptyTitle ?? t('state.empty_title') }}</p>
+      <p class="type-section">{{ emptyTitle ?? t('state.empty_title') }}</p>
       <p v-if="emptyText" class="sb-text">{{ emptyText }}</p>
       <div v-if="$slots['empty-action']" class="sb-actions"><slot name="empty-action" /></div>
     </div>
@@ -102,10 +102,6 @@ const { t } = useI18n()
   flex-direction: column;
   gap: 4px;
   min-width: 0;
-}
-.sb-title {
-  font-weight: 650;
-  font-size: var(--fs-l);
 }
 .sb-text {
   color: var(--muted);

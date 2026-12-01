@@ -71,7 +71,7 @@ async function submit(): Promise<void> {
   margin-bottom: 5px;
   font-size: var(--fs-s);
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .submit {
   min-height: 42px;

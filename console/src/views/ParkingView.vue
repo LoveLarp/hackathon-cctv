@@ -96,7 +96,7 @@ async function pickSpace(camera: number, zone: number): Promise<void> {
           <article v-for="lot in displayedLots" :key="lot.camera_id" class="surface-card lot-card">
             <header class="card-head">
               <div>
-                <h3>{{ lot.cam?.name ?? `#${lot.camera_id}` }}</h3>
+                <h3 :class="{ mono: !lot.cam }">{{ lot.cam?.name ?? `#${lot.camera_id}` }}</h3>
                 <p v-if="lot.cam?.location">{{ lot.cam.location }}</p>
               </div>
               <CameraStatus v-if="lot.cam" :camera="lot.cam" />
@@ -154,7 +154,7 @@ async function pickSpace(camera: number, zone: number): Promise<void> {
               <CarPhoto :snapshot-id="session.space_snapshot_id ?? session.entry_snapshot_id" />
               <span class="session-label">
                 <b>{{ session.space_label }}</b> · {{ describe(session) }}<br />
-                <span class="muted small num">{{ session.exit_ts ? formatDateTime(session.exit_ts) : '' }} · {{ duration(session.duration_s) }}</span>
+                <span class="muted small num"><span v-if="session.exit_ts" class="mono">{{ formatDateTime(session.exit_ts) }}</span> · {{ duration(session.duration_s) }}</span>
               </span>
               <b class="num">{{ formatKzt(session.amount_kzt) }}</b>
               <Icon name="chevron" :size="15" />

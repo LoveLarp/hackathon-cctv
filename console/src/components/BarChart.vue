@@ -96,7 +96,7 @@ const tip = computed(() => {
       />
     </svg>
     <div v-if="tip" class="tip" :style="{ left: `${tip.left}%`, top: `${tip.top}%` }">
-      <span class="muted">{{ xLabel(tip.p.ts) }}</span>
+      <span class="muted mono">{{ xLabel(tip.p.ts) }}</span>
       <b class="num">{{ fmt(tip.p.value) }}</b>
     </div>
   </div>
@@ -120,9 +120,12 @@ const tip = computed(() => {
 }
 text {
   fill: var(--muted);
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-family: var(--font-ui);
   font-variant-numeric: tabular-nums;
+}
+.xl text {
+  font-family: var(--font-mono);
 }
 .bar {
   fill: var(--ink-2);

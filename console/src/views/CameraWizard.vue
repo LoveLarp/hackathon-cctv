@@ -391,7 +391,7 @@ const urlPlaceholder: Record<SourceType, string> = {
   background: none;
   color: var(--muted);
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   text-align: left;
   cursor: pointer;
 }
@@ -441,7 +441,7 @@ const urlPlaceholder: Record<SourceType, string> = {
 .more summary {
   cursor: pointer;
   color: var(--muted);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .more[open] summary {
   margin-bottom: 10px;

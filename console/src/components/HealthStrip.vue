@@ -23,7 +23,7 @@ function fresh(c: Camera): string {
       <RouterLink :to="`/cameras/${c.id}`" class="cell" :class="`h-${tone(c)}`" :title="c.name">
         <span class="sq" />
         <span class="name">{{ c.name }}</span>
-        <span v-if="c.enabled && c.health.state === 'online'" class="num m">{{ c.health.fps.toFixed(1) }} {{ t('health.fps') }} · {{ c.health.latency_ms }} {{ t('health.ms') }} · {{ fresh(c) }}</span>
+        <span v-if="c.enabled && c.health.state === 'online'" class="mono m">{{ c.health.fps.toFixed(1) }} {{ t('health.fps') }} · {{ c.health.latency_ms }} {{ t('health.ms') }} · {{ fresh(c) }}</span>
         <span v-else class="m">{{ t(`health.${c.enabled ? c.health.state : 'disabled'}`) }}</span>
       </RouterLink>
     </li>
@@ -64,7 +64,7 @@ function fresh(c: Camera): string {
   background: currentColor;
 }
 .name {
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   color: var(--ink);
   max-width: 190px;
   overflow: hidden;
@@ -88,6 +88,6 @@ function fresh(c: Camera): string {
 .h-warn .m,
 .h-due .m {
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 </style>

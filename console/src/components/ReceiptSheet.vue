@@ -85,8 +85,8 @@ async function closeNow(): Promise<void> {
         </div>
 
         <dl class="lines num">
-          <div><dt>{{ t('pk.entry') }}</dt><dd>{{ formatDateTime(ses.entry_ts) }}</dd></div>
-          <div><dt>{{ t('pk.exit') }}</dt><dd>{{ ses.exit_ts ? formatDateTime(ses.exit_ts) : t('pk.still_parked') }}</dd></div>
+          <div><dt>{{ t('pk.entry') }}</dt><dd class="mono">{{ formatDateTime(ses.entry_ts) }}</dd></div>
+          <div><dt>{{ t('pk.exit') }}</dt><dd :class="{ mono: ses.exit_ts }">{{ ses.exit_ts ? formatDateTime(ses.exit_ts) : t('pk.still_parked') }}</dd></div>
           <div><dt>{{ t('pk.duration') }}</dt><dd>{{ duration(ses.duration_s) }}</dd></div>
           <div>
             <dt>{{ t('cat.label') }}</dt>
@@ -99,7 +99,7 @@ async function closeNow(): Promise<void> {
             </dd>
           </div>
           <div><dt>{{ t('common.status') }}</dt><dd>{{ en('session', ses.state) }}</dd></div>
-          <div class="total"><dt>{{ ses.exit_ts ? t('pk.amount') : t('pk.amount_so_far') }}</dt><dd>{{ formatKzt(ses.amount_kzt) }}</dd></div>
+          <div class="total"><dt>{{ ses.exit_ts ? t('pk.amount') : t('pk.amount_so_far') }}</dt><dd class="type-stat">{{ formatKzt(ses.amount_kzt) }}</dd></div>
         </dl>
         <p v-if="tariff.data.value" class="small muted">
           {{ t('pk.tariff_line', { grace: tariff.data.value.grace_min, day: formatKzt(tariff.data.value.day_rate), night: formatKzt(tariff.data.value.night_rate) }) }}
@@ -156,7 +156,7 @@ figure img,
 }
 .desc {
   font-size: var(--fs-l);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .lines {
   margin: 0 0 10px;
@@ -177,8 +177,7 @@ dd {
   text-align: right;
 }
 .total {
-  font-size: var(--fs-l);
-  font-weight: 700;
+  align-items: baseline;
 }
 .total dt {
   color: var(--ink);

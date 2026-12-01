@@ -297,7 +297,7 @@ watch(live, (on, was) => {
         <Icon name="unplug" :size="22" />
         <span class="chip due">{{ t(imgFailed && live ? 'wall.feed_error' : 'health.offline') }}</span>
         <span class="small">
-          <template v-if="camera.health.last_frame_ts">{{ t('health.last_frame') }} {{ formatTime(camera.health.last_frame_ts) }} · {{ ago(camera.health.last_frame_ts) }}</template>
+          <template v-if="camera.health.last_frame_ts">{{ t('health.last_frame') }} <span class="mono">{{ formatTime(camera.health.last_frame_ts) }}</span> · {{ ago(camera.health.last_frame_ts) }}</template>
           <template v-else-if="!compact">{{ t('health.no_frames') }}</template>
         </span>
       </template>
@@ -411,20 +411,21 @@ img.layer {
   white-space: nowrap;
   pointer-events: none;
   font-variant-numeric: tabular-nums;
-  line-height: 1.45;
+  line-height: var(--lh-overlay);
 }
 .chip-v {
   background: rgb(var(--shade-rgb) / 0.72);
-  font-size: 11px;
-  font-weight: 650;
+  font-family: var(--font-mono);
+  font-size: var(--fs-overlay-lg);
+  font-weight: var(--weight-semibold);
   color: var(--on-frame);
 }
 .compact .chip-v {
-  font-size: 10px;
+  font-size: var(--fs-overlay);
 }
 .zl {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--fs-overlay);
+  font-weight: var(--weight-semibold);
   background: rgb(var(--shade-rgb) / 0.45);
   color: rgb(var(--on-frame-rgb) / 0.8);
 }

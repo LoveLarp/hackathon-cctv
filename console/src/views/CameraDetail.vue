@@ -63,7 +63,7 @@ function zoneName(label: string): string {
             <h1>{{ cam.name }}</h1>
             <p class="small muted">
               {{ cam.location }}
-              <span class="state" :class="`h-${tone}`"><span class="dot" />{{ t(`health.${health}`) }}<template v-if="health === 'online'"> · <span class="num">{{ Math.round(cam.health.fps) }} {{ t('health.fps') }}</span></template></span>
+              <span class="state" :class="`h-${tone}`"><span class="dot" />{{ t(`health.${health}`) }}<template v-if="health === 'online'"> · <span class="mono">{{ Math.round(cam.health.fps) }} {{ t('health.fps') }}</span></template></span>
             </p>
           </div>
           <label class="check small"><input v-model="showZones" type="checkbox" />{{ t('cameras.show_zones') }}</label>
@@ -107,7 +107,7 @@ function zoneName(label: string): string {
                   </thead>
                   <tbody>
                     <tr v-for="p in recent.data.value?.items ?? []" :key="p.id" @mouseenter="hover = p.id" @mouseleave="hover = null" @focusin="hover = p.id" @focusout="hover = null">
-                      <td class="num">{{ formatTime(p.ts, true) }}</td>
+                      <td class="mono">{{ formatTime(p.ts, true) }}</td>
                       <td>{{ en('reason', p.reason) }}</td>
                       <td class="carcell">
                         <RouterLink :to="{ path: '/history', query: { camera_id: cam.id } }">{{ describe(p) }}</RouterLink>
@@ -181,7 +181,7 @@ function zoneName(label: string): string {
   align-items: center;
   gap: 5px;
   margin-left: 10px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .dot {
   width: 8px;

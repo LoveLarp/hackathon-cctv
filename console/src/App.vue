@@ -160,7 +160,7 @@ watch(() => route.fullPath, () => {
       <div class="sidebar-top">
         <RouterLink to="/" class="brand" :aria-label="t('nav.overview')" @click="drawer && closeDrawer()">
           <BrandMark />
-          <span class="brand-copy"><strong>Smart City AI</strong><span>{{ t('shell.product') }}</span></span>
+          <span class="brand-copy"><strong class="type-brand">Smart City AI</strong><span>{{ t('shell.product') }}</span></span>
         </RouterLink>
         <button ref="closeButton" class="side-button mobile-only" type="button" :aria-label="t('common.close')" @click="closeDrawer()">
           <Icon name="x" :size="20" />
@@ -215,7 +215,7 @@ watch(() => route.fullPath, () => {
       </div>
       <span class="spacer" />
       <span v-if="demoLabel" class="chip warn mockchip" :title="t(api.mocked ? 'shell.mock_hint' : 'shell.simulated_hint')">{{ demoLabel }}</span>
-      <span class="clock num" :title="t('shell.tz')"><Icon name="calendar" :size="17" />{{ formatDate(clock) }} <span>{{ formatTime(clock) }}</span></span>
+      <span class="clock mono" :title="t('shell.tz')"><Icon name="calendar" :size="17" />{{ formatDate(clock) }} <span>{{ formatTime(clock) }}</span></span>
       <button class="btn btn-quiet btn-icon" type="button" :aria-label="t('shell.theme')" :title="t('shell.theme')" @click="s.theme = s.theme === 'dark' ? 'light' : 'dark'">
         <Icon :name="s.theme === 'dark' ? 'sun' : 'moon'" :size="19" />
       </button>
@@ -270,8 +270,8 @@ watch(() => route.fullPath, () => {
   min-width: 0;
   text-decoration: none;
 }
-.brand-copy { display: grid; gap: 2px; min-width: 0; line-height: 1.25; }
-.brand-copy strong { color: white; font-size: 17px; letter-spacing: -.02em; white-space: nowrap; }
+.brand-copy { display: grid; gap: 3px; min-width: 0; line-height: var(--lh-meta); }
+.brand-copy strong { color: white; white-space: nowrap; }
 .brand-copy span { color: var(--sidebar-muted); font-size: var(--fs-xs); }
 .nav {
   flex: 1;
@@ -284,10 +284,10 @@ watch(() => route.fullPath, () => {
 .nav-title {
   padding: 0 10px 5px;
   color: var(--sidebar-muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--fs-2xs);
+  font-weight: var(--weight-semibold);
   text-transform: uppercase;
-  letter-spacing: .1em;
+  letter-spacing: var(--tracking-label);
 }
 .nav-item {
   position: relative;
@@ -299,14 +299,14 @@ watch(() => route.fullPath, () => {
   border-radius: 9px;
   color: var(--on-brand);
   text-decoration: none;
-  font-size: 14px;
-  font-weight: 560;
-  line-height: 1.3;
+  font-size: var(--fs-nav);
+  font-weight: var(--weight-medium);
+  line-height: var(--lh-control);
   transition: background-color var(--motion), color var(--motion);
 }
 .nav-item .icon { color: var(--sidebar-muted); }
 .nav-item:hover { background: var(--sidebar-hover); color: white; }
-.nav-item.is-active { background: var(--sidebar-active); color: white; font-weight: 680; }
+.nav-item.is-active { background: var(--sidebar-active); color: white; font-weight: var(--weight-semibold); }
 .nav-item.is-active .icon { color: var(--brand-mint); }
 .nav-item.is-active::after {
   content: '';
@@ -355,7 +355,7 @@ watch(() => route.fullPath, () => {
   padding: 2px 10px;
   color: var(--sidebar-muted);
   font-size: var(--fs-xs);
-  font-weight: 600;
+  font-weight: var(--weight-medium);
 }
 .connection-dot {
   width: 8px;
@@ -380,9 +380,9 @@ watch(() => route.fullPath, () => {
 }
 .breadcrumbs, .clock { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: var(--fs-s); }
 .breadcrumbs { min-width: 0; }
-.breadcrumbs b { overflow-wrap: anywhere; color: var(--ink); font-weight: 680; }
+.breadcrumbs b { overflow-wrap: anywhere; color: var(--ink); }
 .crumb-group, .clock { white-space: nowrap; }
-.clock span { color: var(--ink); font-weight: 650; }
+.clock span { color: var(--ink); font-weight: var(--weight-semibold); }
 .avatar {
   display: grid;
   width: 36px;
@@ -393,7 +393,7 @@ watch(() => route.fullPath, () => {
   background: var(--accent-soft);
   color: var(--ink);
   font-size: var(--fs-xs);
-  font-weight: 750;
+  font-weight: var(--weight-semibold);
   text-decoration: none;
 }
 .avatar:hover { box-shadow: inset 0 0 0 1px var(--accent-line); }
@@ -461,6 +461,6 @@ watch(() => route.fullPath, () => {
 @media (max-width: 620px) {
   .top { gap: 6px; padding-inline: 12px; }
   .crumb-group, .clock, .avatar { display: none; }
-  .mockchip { font-size: 11px; }
+  .mockchip { font-size: var(--fs-2xs); }
 }
 </style>

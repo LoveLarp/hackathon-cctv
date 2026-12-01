@@ -130,8 +130,6 @@ fieldset {
   gap: 10px;
 }
 legend {
-  font-weight: 650;
-  font-size: var(--fs-l);
   padding: 0 8px;
 }
 .field > span:first-child {

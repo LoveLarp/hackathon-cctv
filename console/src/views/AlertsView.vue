@@ -220,7 +220,7 @@ function toggleIn(list: number[], id: number): number[] {
             <thead><tr><th>{{ t('common.time') }}</th><th>{{ t('alerts.when') }}</th><th>{{ t('alerts.message') }}</th><th>{{ t('alerts.channel') }}</th><th>{{ t('common.status') }}</th><th /></tr></thead>
             <tbody>
               <tr v-for="a in history.data.value ?? []" :key="a.id">
-                <td class="num small">{{ formatDateTime(a.ts) }}</td>
+                <td class="mono small">{{ formatDateTime(a.ts) }}</td>
                 <td class="small">{{ en('alert', a.event_type) }}</td>
                 <td class="small">{{ a.message }}</td>
                 <td class="small">{{ chName(a.channel_id) }}</td>

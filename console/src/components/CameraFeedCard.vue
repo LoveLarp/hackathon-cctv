@@ -48,10 +48,10 @@ const sessions = computed(() => live.camSessions(props.camera.id))
 .feed-head, .feed-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; }
 .feed-identity { flex: 1; min-width: min(110px, 100%); }
 .feed-identity p, .feed-name { overflow-wrap: anywhere; }
-.feed-name { font-weight: 690; text-decoration: none; }
+.feed-name { font-family: var(--font-heading); font-weight: var(--weight-heading); text-decoration: none; }
 .feed-name:hover { text-decoration: underline; }
 .feed-card :deep(.frame) { border-radius: 0; }
 .feed-foot { min-height: 44px; padding-block: 5px; }
-.source { display: flex; align-items: center; gap: 6px; margin-right: auto; color: var(--ink-2); font-weight: 620; }
+.source { display: flex; align-items: center; gap: 6px; margin-right: auto; color: var(--ink-2); font-weight: var(--weight-medium); }
 .summary { overflow-wrap: anywhere; }
 </style>

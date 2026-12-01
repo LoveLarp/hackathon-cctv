@@ -111,7 +111,7 @@ watch(pages, (count) => { if (page.value >= count) page.value = count - 1 })
 .pager { display: flex; gap: 8px; align-items: center; min-height: var(--control-h); }
 .health { margin-bottom: 16px; }
 .overlay-key { margin-bottom: 16px; color: var(--muted-on-ground); font-size: var(--fs-s); }
-.overlay-key summary { width: fit-content; cursor: pointer; color: var(--ink-2); font-weight: 650; }
+.overlay-key summary { width: fit-content; cursor: pointer; color: var(--ink-2); font-weight: var(--weight-semibold); }
 .overlay-key ul { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 8px 0 0; padding: 0; list-style: none; }
 .overlay-key li { display: flex; align-items: center; gap: 6px; }
 .sample { width: 15px; height: 11px; flex: none; border: 2px solid var(--line-field); border-radius: 3px; }

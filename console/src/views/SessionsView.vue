@@ -106,8 +106,8 @@ const where = (x: SessionDTO) => {
             <tr v-for="x in page" :key="x.id">
               <td><b>{{ x.space_label }}</b> <span class="muted">({{ live.byId.get(x.camera_id)?.name }})</span></td>
               <td>{{ describe(x) }}<span v-if="x.category" class="muted"> · {{ en('category', x.category) }}</span></td>
-              <td>{{ formatTime(x.entry_ts) }}</td>
-              <td :class="{ muted: !x.exit_ts }">{{ x.exit_ts ? formatTime(x.exit_ts) : t('pk.still_parked') }}</td>
+              <td class="mono">{{ formatTime(x.entry_ts) }}</td>
+              <td :class="x.exit_ts ? 'mono' : 'muted'">{{ x.exit_ts ? formatTime(x.exit_ts) : t('pk.still_parked') }}</td>
               <td class="r">{{ duration(x.duration_s) }}</td>
               <td class="r">
                 <span v-if="x.state === 'grace'" class="muted">{{ en('session', 'grace') }}</span>
@@ -126,7 +126,7 @@ const where = (x: SessionDTO) => {
             <CarPhoto :snapshot-id="x.space_snapshot_id ?? x.entry_snapshot_id" class="ph" />
             <span class="cline"><b>{{ where(x) }}</b></span>
             <span class="cline small">{{ describe(x) }}</span>
-            <span class="cline small muted num">{{ formatTime(x.entry_ts) }}–{{ x.exit_ts ? formatTime(x.exit_ts) : t('pk.still_parked') }} · {{ duration(x.duration_s) }}</span>
+            <span class="cline small muted num"><span class="mono">{{ formatTime(x.entry_ts) }}</span>–<span :class="{ mono: x.exit_ts }">{{ x.exit_ts ? formatTime(x.exit_ts) : t('pk.still_parked') }}</span> · {{ duration(x.duration_s) }}</span>
             <span class="cline num"><b v-if="x.state !== 'grace'">{{ formatKzt(x.amount_kzt) }}</b><span v-else class="muted small">{{ en('session', 'grace') }}</span></span>
           </button>
         </li>
